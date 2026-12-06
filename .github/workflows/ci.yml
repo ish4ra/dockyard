@@ -36,6 +36,9 @@ jobs:
       - name: Build & Package Chrome MV3 + Firefox MV3
         run: pnpm zip:all
 
+      - name: Build Companion Web Viewer (PWA)
+        run: pnpm build:companion
+
       - name: Upload Chrome & Firefox extension artifacts
         uses: actions/upload-artifact@v4
         with:
