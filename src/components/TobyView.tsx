@@ -45,9 +45,21 @@ interface TobyViewProps {
   onDeleteCollection: (colId: string) => void;
   onAddBookmark: (
     colId: string,
-    input: { title: string; url: string; favicon?: string; note?: string },
+    input: { title: string; url: string; favicon?: string; note?: string; tags?: string[] },
+  ) => Promise<void> | void;
+  onUpdateBookmark: (
+    colId: string,
+    bookmarkId: string,
+    patch: { title?: string; url?: string; note?: string; tags?: string[] },
   ) => Promise<void> | void;
   onRemoveBookmark: (colId: string, bookmarkId: string) => void;
+  onMoveBookmark: (
+    sourceColId: string,
+    bookmarkId: string,
+    targetColId: string,
+    targetBookmarkId?: string,
+  ) => Promise<void> | void;
+  onReorderCollection: (workspaceId: string, sourceColId: string, targetColId: string) => void;
   onSortItems: (colId: string, by: 'title-asc' | 'newest' | 'dedupe') => void;
   onOpenSaveSession: (selectedTabIds?: number[]) => void;
   onOpenSessionsDrawer: () => void;
@@ -71,7 +83,10 @@ export const TobyView: React.FC<TobyViewProps> = ({
   onUpdateCollection,
   onDeleteCollection,
   onAddBookmark,
+  onUpdateBookmark,
   onRemoveBookmark,
+  onMoveBookmark,
+  onReorderCollection,
   onSortItems,
   onOpenSaveSession,
   onOpenSessionsDrawer,
@@ -283,9 +298,12 @@ export const TobyView: React.FC<TobyViewProps> = ({
                   compactMeta={compactMeta}
                   defaultLazy={settings.defaultLazyRestore}
                   onAddBookmark={onAddBookmark}
+                  onUpdateBookmark={onUpdateBookmark}
                   onRemoveBookmark={onRemoveBookmark}
+                  onMoveBookmark={onMoveBookmark}
                   onUpdateCollection={onUpdateCollection}
                   onDeleteCollection={onDeleteCollection}
+                  onReorderCollection={onReorderCollection}
                   onSortItems={onSortItems}
                   onDropOpenTab={handleDropOpenTab}
                   onNotify={onNotify}

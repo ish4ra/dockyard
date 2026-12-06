@@ -2,6 +2,7 @@ import { ensureSeedData, getSettings, db, createId } from '@/lib/db';
 import { getBrowserApi, isRestorableUrl, openDockyardDashboardTab } from '@/lib/browser-api';
 import { captureAndSaveSession, runAutoSaveSnapshot } from '@/lib/sessions';
 import { captureCurrentDeviceHeartbeat, syncNowBiDirectional } from '@/lib/sync/manager';
+import { getSessionPassphrase } from '@/lib/sync/session-key';
 
 const AUTOSAVE_ALARM = 'dockyard-autosave';
 const AUTOSYNC_ALARM = 'dockyard-autosync';
@@ -21,11 +22,13 @@ async function scheduleAlarms() {
   }
 
   await api.alarms.clear(AUTOSYNC_ALARM);
-  if (
+  const sessionPass = await getSessionPassphrase();
+  const canAutoSync =
     settings.sync.activeProvider !== 'none' &&
     settings.sync.autoSyncOnSave &&
-    !settings.sync.encryptPayload
-  ) {
+    (!settings.sync.encryptPayload || Boolean(sessionPass));
+
+  if (canAutoSync) {
     const syncPeriod = Math.max(5, settings.sync.autoSyncIntervalMinutes || 10);
     api.alarms.create(AUTOSYNC_ALARM, {
       delayInMinutes: syncPeriod,
@@ -73,12 +76,13 @@ export default defineBackground(() => {
     await scheduleAlarms();
     await captureCurrentDeviceHeartbeat().catch(() => {});
     const settings = await getSettings();
+    const sessionPass = await getSessionPassphrase();
     if (
       settings.sync.activeProvider !== 'none' &&
       settings.sync.autoSyncOnSave &&
-      !settings.sync.encryptPayload
+      (!settings.sync.encryptPayload || Boolean(sessionPass))
     ) {
-      await syncNowBiDirectional('').catch(() => {});
+      await syncNowBiDirectional(sessionPass).catch(() => {});
     }
   });
 
@@ -88,8 +92,12 @@ export default defineBackground(() => {
       await captureCurrentDeviceHeartbeat().catch(() => {});
     } else if (alarm.name === AUTOSYNC_ALARM) {
       const settings = await getSettings();
-      if (settings.sync.activeProvider !== 'none' && !settings.sync.encryptPayload) {
-        await syncNowBiDirectional('').catch(() => {});
+      const sessionPass = await getSessionPassphrase();
+      if (
+        settings.sync.activeProvider !== 'none' &&
+        (!settings.sync.encryptPayload || Boolean(sessionPass))
+      ) {
+        await syncNowBiDirectional(sessionPass).catch(() => {});
         api.runtime?.sendMessage?.({ type: 'DOCKYARD_DATA_UPDATED' }).catch?.(() => {});
       }
     }

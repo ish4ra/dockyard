@@ -9,6 +9,7 @@ import {
 } from '@/lib/db';
 import { applyAppearanceToDocument } from '@/lib/themes';
 import { getBrowserApi, getLiveOpenWindows, normalizeUrl } from '@/lib/browser-api';
+import { moveBookmarkInDb, reorderCollectionsInDb } from '@/lib/dnd';
 import type {
   BookmarkCollection,
   BookmarkDisplayLayout,
@@ -22,6 +23,11 @@ import type {
   Workspace,
 } from '@/types/schema';
 
+export interface ToastAction {
+  label: string;
+  onAction: () => Promise<void> | void;
+}
+
 export function useDockyardStore() {
   const [loading, setLoading] = useState(true);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
@@ -33,16 +39,21 @@ export function useDockyardStore() {
   const [settings, setSettings] = useState<DockyardSettings>(createDefaultSettings);
   const [openWindows, setOpenWindows] = useState<LiveOpenWindow[]>([]);
   const [toast, setToast] = useState<string | null>(null);
+  const [toastAction, setToastAction] = useState<ToastAction | null>(null);
 
-  const notify = useCallback((msg: string) => {
+  const notify = useCallback((msg: string, action?: ToastAction) => {
     setToast(msg);
+    setToastAction(action ?? null);
   }, []);
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 4500);
+    const t = setTimeout(() => {
+      setToast(null);
+      setToastAction(null);
+    }, toastAction ? 6500 : 4500);
     return () => clearTimeout(t);
-  }, [toast]);
+  }, [toast, toastAction]);
 
   const refreshOpenTabs = useCallback(async () => {
     try {
@@ -173,23 +184,70 @@ export function useDockyardStore() {
         return;
       }
       const now = Date.now();
+      let deletedName = 'Workspace';
+      const deletedColIds: string[] = [];
+      const deletedWidgetIds: string[] = [];
       await db.transaction('rw', [db.workspaces, db.collections, db.widgets], async () => {
         const ws = await db.workspaces.get(wsId);
-        if (ws) await db.workspaces.put({ ...ws, deletedAt: now, updatedAt: now });
+        if (ws) {
+          deletedName = ws.name;
+          await db.workspaces.put({ ...ws, deletedAt: now, updatedAt: now });
+        }
         const wsCols = await db.collections.where('workspaceId').equals(wsId).toArray();
         for (const c of wsCols) {
-          await db.collections.put({ ...c, deletedAt: now, updatedAt: now });
+          if (!c.deletedAt) {
+            deletedColIds.push(c.id);
+            await db.collections.put({ ...c, deletedAt: now, updatedAt: now });
+          }
         }
         const wsWidgets = await db.widgets.where('workspaceId').equals(wsId).toArray();
         for (const w of wsWidgets) {
-          await db.widgets.put({ ...w, deletedAt: now, updatedAt: now });
+          if (!w.deletedAt) {
+            deletedWidgetIds.push(w.id);
+            await db.widgets.put({ ...w, deletedAt: now, updatedAt: now });
+          }
         }
       });
       await reloadAll();
       broadcastUpdate();
-      notify('Workspace deleted');
+      notify(`Deleted workspace "${deletedName}"`, {
+        label: 'Undo',
+        onAction: async () => {
+          const restoreTs = Date.now();
+          await db.transaction('rw', [db.workspaces, db.collections, db.widgets], async () => {
+            const ws = await db.workspaces.get(wsId);
+            if (ws) await db.workspaces.put({ ...ws, deletedAt: undefined, updatedAt: restoreTs });
+            for (const cid of deletedColIds) {
+              const c = await db.collections.get(cid);
+              if (c) await db.collections.put({ ...c, deletedAt: undefined, updatedAt: restoreTs });
+            }
+            for (const wid of deletedWidgetIds) {
+              const w = await db.widgets.get(wid);
+              if (w) await db.widgets.put({ ...w, deletedAt: undefined, updatedAt: restoreTs });
+            }
+          });
+          await reloadAll();
+          setActiveWorkspaceId(wsId);
+          broadcastUpdate();
+          notify(`Restored workspace "${deletedName}"`);
+        },
+      });
     },
     [workspaces.length, reloadAll, broadcastUpdate, notify],
+  );
+
+  const renameWorkspace = useCallback(
+    async (wsId: string, name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      const ws = await db.workspaces.get(wsId);
+      if (!ws || ws.name === trimmed) return;
+      await db.workspaces.put({ ...ws, name: trimmed, updatedAt: Date.now() });
+      await reloadAll();
+      broadcastUpdate();
+      notify(`Renamed workspace to "${trimmed}"`);
+    },
+    [reloadAll, broadcastUpdate, notify],
   );
 
   const updateWorkspaceColumns = useCallback(
@@ -245,18 +303,38 @@ export function useDockyardStore() {
   const deleteCollection = useCallback(
     async (colId: string) => {
       const existing = await db.collections.get(colId);
-      if (existing) {
-        const now = Date.now();
-        await db.collections.put({ ...existing, deletedAt: now, updatedAt: now });
-      }
+      if (!existing) return;
+      const now = Date.now();
+      await db.collections.put({ ...existing, deletedAt: now, updatedAt: now });
       await reloadAll();
       broadcastUpdate();
-      notify('Collection deleted');
+      notify(`Deleted "${existing.title}"`, {
+        label: 'Undo',
+        onAction: async () => {
+          const cur = await db.collections.get(colId);
+          if (cur) {
+            await db.collections.put({ ...cur, deletedAt: undefined, updatedAt: Date.now() });
+            await reloadAll();
+            broadcastUpdate();
+            notify(`Restored "${existing.title}"`);
+          }
+        },
+      });
     },
     [reloadAll, broadcastUpdate, notify],
   );
 
-  // Bookmarks CRUD (tombstone-safe remove)
+  const reorderCollections = useCallback(
+    async (workspaceId: string, sourceColId: string, targetColId: string) => {
+      const changed = await reorderCollectionsInDb(workspaceId, sourceColId, targetColId);
+      if (!changed) return;
+      await reloadAll();
+      broadcastUpdate();
+    },
+    [reloadAll, broadcastUpdate],
+  );
+
+  // Bookmarks CRUD (tombstone-safe remove + inline editing + DnD move)
   const addBookmarkToCollection = useCallback(
     async (
       colId: string,
@@ -289,10 +367,43 @@ export function useDockyardStore() {
     [reloadAll, broadcastUpdate],
   );
 
+  const updateBookmark = useCallback(
+    async (
+      colId: string,
+      bookmarkId: string,
+      patch: { title?: string; url?: string; note?: string; tags?: string[] },
+    ) => {
+      const col = await db.collections.get(colId);
+      if (!col) return;
+      const now = Date.now();
+      const normalizedUrl = patch.url !== undefined ? normalizeUrl(patch.url) : undefined;
+      await db.collections.put({
+        ...col,
+        items: col.items.map((item) => {
+          if (item.id !== bookmarkId) return item;
+          return {
+            ...item,
+            ...(patch.title !== undefined ? { title: patch.title.trim() || item.title } : {}),
+            ...(normalizedUrl ? { url: normalizedUrl } : {}),
+            ...(patch.note !== undefined ? { note: patch.note.trim() || undefined } : {}),
+            ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
+            updatedAt: now,
+          };
+        }),
+        updatedAt: now,
+      });
+      await reloadAll();
+      broadcastUpdate();
+      notify('Bookmark updated');
+    },
+    [reloadAll, broadcastUpdate, notify],
+  );
+
   const removeBookmark = useCallback(
     async (colId: string, bookmarkId: string) => {
       const col = await db.collections.get(colId);
       if (!col) return;
+      const target = col.items.find((i) => i.id === bookmarkId);
       const now = Date.now();
       await db.collections.put({
         ...col,
@@ -303,8 +414,46 @@ export function useDockyardStore() {
       });
       await reloadAll();
       broadcastUpdate();
+      if (target) {
+        notify(`Removed "${target.title}"`, {
+          label: 'Undo',
+          onAction: async () => {
+            const freshCol = await db.collections.get(colId);
+            if (!freshCol) return;
+            const restoreTs = Date.now();
+            await db.collections.put({
+              ...freshCol,
+              items: freshCol.items.map((i) =>
+                i.id === bookmarkId ? { ...i, deletedAt: undefined, updatedAt: restoreTs } : i,
+              ),
+              updatedAt: restoreTs,
+            });
+            await reloadAll();
+            broadcastUpdate();
+            notify(`Restored "${target.title}"`);
+          },
+        });
+      }
     },
-    [reloadAll, broadcastUpdate],
+    [reloadAll, broadcastUpdate, notify],
+  );
+
+  const moveBookmark = useCallback(
+    async (
+      sourceColId: string,
+      bookmarkId: string,
+      targetColId: string,
+      targetBookmarkId?: string,
+    ) => {
+      const moved = await moveBookmarkInDb(sourceColId, bookmarkId, targetColId, targetBookmarkId);
+      if (!moved) return;
+      await reloadAll();
+      broadcastUpdate();
+      if (sourceColId !== targetColId) {
+        notify('Moved bookmark to collection');
+      }
+    },
+    [reloadAll, broadcastUpdate, notify],
   );
 
   const sortCollectionItems = useCallback(
@@ -392,17 +541,27 @@ export function useDockyardStore() {
     [reloadAll, broadcastUpdate],
   );
 
-  // Sessions CRUD (tombstone-safe delete)
+  // Sessions CRUD (tombstone-safe delete + Undo)
   const deleteSession = useCallback(
     async (sessionId: string) => {
       const existing = await db.sessions.get(sessionId);
-      if (existing) {
-        const now = Date.now();
-        await db.sessions.put({ ...existing, deletedAt: now, updatedAt: now });
-      }
+      if (!existing) return;
+      const now = Date.now();
+      await db.sessions.put({ ...existing, deletedAt: now, updatedAt: now });
       await reloadAll();
       broadcastUpdate();
-      notify('Session deleted');
+      notify(`Deleted session "${existing.name}"`, {
+        label: 'Undo',
+        onAction: async () => {
+          const cur = await db.sessions.get(sessionId);
+          if (cur) {
+            await db.sessions.put({ ...cur, deletedAt: undefined, updatedAt: Date.now() });
+            await reloadAll();
+            broadcastUpdate();
+            notify(`Restored session "${existing.name}"`);
+          }
+        },
+      });
     },
     [reloadAll, broadcastUpdate, notify],
   );
@@ -433,19 +592,27 @@ export function useDockyardStore() {
     openWindows,
     totalOpenTabs,
     toast,
+    toastAction,
     notify,
-    clearToast: () => setToast(null),
+    clearToast: () => {
+      setToast(null);
+      setToastAction(null);
+    },
     reloadAll,
     refreshOpenTabs,
     patchSettings,
     addWorkspace,
+    renameWorkspace,
     deleteWorkspace,
     updateWorkspaceColumns,
     addCollection,
     updateCollection,
     deleteCollection,
+    reorderCollections,
     addBookmarkToCollection,
+    updateBookmark,
     removeBookmark,
+    moveBookmark,
     sortCollectionItems,
     addWidget,
     updateWidget,

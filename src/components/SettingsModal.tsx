@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Cloud,
   Copy,
@@ -14,9 +14,11 @@ import {
   RefreshCw,
   ShieldCheck,
   Smartphone,
+  Unlock,
   Upload,
   X,
 } from 'lucide-react';
+import { getBrowserApi } from '@/lib/browser-api';
 import { STYLES, THEMES } from '@/lib/themes';
 import {
   exportBookmarksToNetscapeHtml,
@@ -34,6 +36,12 @@ import {
 } from '@/lib/sync/manager';
 import { createPairingKey, renderPairingQrDataUrl } from '@/lib/sync/pairing';
 import { authorizeGoogleDriveOAuth } from '@/lib/sync/google-drive';
+import {
+  clearSessionPassphrase,
+  getSessionPassphrase,
+  hasSessionStorageSupport,
+  setSessionPassphrase,
+} from '@/lib/sync/session-key';
 import type {
   DockyardSettings,
   SavedSession,
@@ -66,6 +74,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const [tab, setTab] = useState<SettingsTab>('appearance');
   const [passphrase, setPassphrase] = useState('');
+  const [keepUnlockedSession, setKeepUnlockedSession] = useState(true);
+  const [sessionUnlocked, setSessionUnlocked] = useState(false);
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
 
@@ -77,6 +87,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [joinPin, setJoinPin] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    getSessionPassphrase()
+      .then((cached) => {
+        setSessionUnlocked(Boolean(cached));
+        if (cached && !passphrase) setPassphrase(cached);
+      })
+      .catch(() => {});
+  }, [open]);
 
   if (!open) return null;
 
@@ -102,11 +122,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
+  const handleLockSessionVault = async () => {
+    await clearSessionPassphrase();
+    setSessionUnlocked(false);
+    setPassphrase('');
+    getBrowserApi()?.runtime?.sendMessage?.({ type: 'DOCKYARD_RESCHEDULE_ALARM' }).catch?.(() => {});
+    setSyncStatus('Vault locked — RAM session passphrase cleared.');
+    onNotify('Encrypted vault locked');
+  };
+
   const handleBiDirectionalSync = async () => {
     setSyncBusy(true);
     setSyncStatus(null);
     try {
       const res = await syncNowBiDirectional(passphrase);
+      if (settings.sync.encryptPayload && passphrase.trim()) {
+        if (keepUnlockedSession) {
+          const ok = await setSessionPassphrase(passphrase);
+          setSessionUnlocked(ok);
+        } else {
+          await clearSessionPassphrase();
+          setSessionUnlocked(false);
+        }
+        getBrowserApi()?.runtime?.sendMessage?.({ type: 'DOCKYARD_RESCHEDULE_ALARM' }).catch?.(() => {});
+      }
       await onReload();
       setSyncStatus(res.message);
       onNotify(res.message);
@@ -766,6 +805,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }
                     className="dy-input w-full px-3 py-1.5"
                   />
+                  {settings.sync.encryptPayload && hasSessionStorageSupport() && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <label className="flex items-center gap-2 cursor-pointer" style={{ color: 'var(--dy-muted)' }}>
+                        <input
+                          type="checkbox"
+                          checked={keepUnlockedSession}
+                          onChange={(e) => setKeepUnlockedSession(e.target.checked)}
+                        />
+                        <span>Keep unlocked in RAM until browser closes (enables encrypted background auto-sync)</span>
+                      </label>
+                      {sessionUnlocked && (
+                        <button
+                          type="button"
+                          onClick={handleLockSessionVault}
+                          className="dy-btn-secondary px-2.5 py-1 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Unlock className="w-3 h-3" style={{ color: 'var(--dy-accent-2)' }} />
+                          <span>Lock Vault Now</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <button
