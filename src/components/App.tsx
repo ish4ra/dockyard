@@ -152,6 +152,7 @@ export const App: React.FC = () => {
               allCollections={store.collections}
               sessions={store.sessions}
               openWindows={store.openWindows}
+              remoteDevices={store.remoteDevices}
               settings={store.settings}
               onAddCollection={store.addCollection}
               onUpdateCollection={store.updateCollection}
@@ -166,6 +167,7 @@ export const App: React.FC = () => {
               onOpenSessionsDrawer={() => setSessionsDrawerOpen(true)}
               onRestoreSession={handleRestoreSession}
               onRefreshTabs={store.refreshOpenTabs}
+              onReload={store.reloadAll}
               onNotify={store.notify}
             />
           )}
@@ -205,6 +207,7 @@ export const App: React.FC = () => {
         collections={store.collections}
         sessions={store.sessions}
         openWindows={store.openWindows}
+        remoteDevices={store.remoteDevices}
         onRestoreSession={handleRestoreSession}
       />
 

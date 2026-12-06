@@ -1,6 +1,8 @@
 import Dexie, { type Table } from 'dexie';
 import type {
   BookmarkCollection,
+  BrowserKind,
+  DeviceSnapshot,
   DockyardSettings,
   SavedSession,
   UtilityWidget,
@@ -13,6 +15,7 @@ export class DockyardDB extends Dexie {
   widgets!: Table<UtilityWidget, string>;
   sessions!: Table<SavedSession, string>;
   settings!: Table<DockyardSettings, string>;
+  devices!: Table<DeviceSnapshot, string>;
 
   constructor(name = 'DockyardDB') {
     super(name);
@@ -22,6 +25,14 @@ export class DockyardDB extends Dexie {
       widgets: 'id, workspaceId, type, order',
       sessions: 'id, kind, createdAt, updatedAt, fingerprint',
       settings: 'id',
+    });
+    this.version(2).stores({
+      workspaces: 'id, order, updatedAt',
+      collections: 'id, workspaceId, order, updatedAt',
+      widgets: 'id, workspaceId, type, order',
+      sessions: 'id, kind, createdAt, updatedAt, fingerprint',
+      settings: 'id',
+      devices: 'deviceId, updatedAt',
     });
   }
 }
@@ -35,6 +46,28 @@ export function createId(prefix = 'dy'): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+export function detectBrowserKind(): BrowserKind {
+  if (typeof navigator === 'undefined') return 'chromium';
+  const ua = navigator.userAgent.toLowerCase();
+  if (ua.includes('firefox')) return 'firefox';
+  if (ua.includes('chrome')) return 'chrome';
+  return 'chromium';
+}
+
+export function detectDefaultDeviceName(): string {
+  if (typeof navigator === 'undefined') return 'Desktop Browser';
+  const ua = navigator.userAgent.toLowerCase();
+  const os = ua.includes('mac')
+    ? 'Mac'
+    : ua.includes('win')
+      ? 'Windows PC'
+      : ua.includes('linux')
+        ? 'Linux'
+        : 'Device';
+  const br = ua.includes('firefox') ? 'Firefox' : ua.includes('edg') ? 'Edge' : 'Chrome';
+  return `${os} · ${br}`;
+}
+
 export async function sha256Hex(input: string): Promise<string> {
   const bytes = new TextEncoder().encode(input);
   if (typeof crypto !== 'undefined' && crypto.subtle) {
@@ -43,7 +76,6 @@ export async function sha256Hex(input: string): Promise<string> {
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
   }
-  // Lightweight deterministic fallback if subtle crypto is unavailable in a test env
   let h = 2166136261;
   for (let i = 0; i < bytes.length; i++) {
     h ^= bytes[i];
@@ -75,7 +107,9 @@ export function createDefaultSettings(): DockyardSettings {
     excludePinnedOnClose: true,
     sync: {
       activeProvider: 'none',
-      autoSyncOnSave: false,
+      autoSyncOnSave: true,
+      autoSyncIntervalMinutes: 10,
+      shareLiveTabsAcrossDevices: true,
       encryptPayload: false,
       githubGist: {
         enabled: false,
@@ -90,8 +124,16 @@ export function createDefaultSettings(): DockyardSettings {
         password: '',
         remotePath: '/dockyard/dockyard-sync.json',
       },
+      googleDrive: {
+        enabled: false,
+        clientId: '',
+        accessToken: '',
+        fileId: '',
+        filename: 'dockyard-sync.json',
+      },
     },
     deviceId: createId('dev'),
+    deviceName: detectDefaultDeviceName(),
     updatedAt: now,
   };
 }
@@ -103,11 +145,13 @@ export async function getSettings(database: DockyardDB = db): Promise<DockyardSe
     return {
       ...defaults,
       ...existing,
+      deviceName: existing.deviceName || defaults.deviceName,
       sync: {
         ...defaults.sync,
         ...(existing.sync ?? {}),
         githubGist: { ...defaults.sync.githubGist, ...(existing.sync?.githubGist ?? {}) },
         webdav: { ...defaults.sync.webdav, ...(existing.sync?.webdav ?? {}) },
+        googleDrive: { ...defaults.sync.googleDrive, ...(existing.sync?.googleDrive ?? {}) },
       },
     };
   }
@@ -275,7 +319,7 @@ export async function ensureSeedData(database: DockyardDB = db): Promise<void> {
       tasks: [
         { id: createId('tsk'), text: 'Import existing browser bookmarks or Toby JSON', done: false },
         { id: createId('tsk'), text: 'Try switching Startpage Mode ↔ Toby Mode', done: false },
-        { id: createId('tsk'), text: 'Test Save Session & Export Session JSON', done: false },
+        { id: createId('tsk'), text: 'Pair another browser using DY1 Sync Key & QR', done: false },
       ],
       updatedAt: now,
     },
@@ -287,7 +331,7 @@ export async function ensureSeedData(database: DockyardDB = db): Promise<void> {
       order: 1,
       enabled: true,
       content:
-        'Welcome to Dockyard!\n\n• Press Ctrl/Cmd + K to search bookmarks, sessions, and open tabs\n• Click Save Session to snapshot your windows (with Tab Groups)\n• Configure GitHub Gist or WebDAV sync anytime in Settings',
+        'Welcome to Dockyard!\n\n• Press Ctrl/Cmd + K to search bookmarks, sessions, and open tabs across devices\n• Click Save Session to snapshot your windows (with Tab Groups)\n• Connect GitHub Gist, WebDAV, or Google Drive in Settings',
       updatedAt: now,
     },
   ];

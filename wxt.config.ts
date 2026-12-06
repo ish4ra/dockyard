@@ -18,9 +18,15 @@ export default defineConfig({
       name: 'Dockyard',
       short_name: 'Dockyard',
       description:
-        'Open-source dual-mode Startpage, Bookmark & Session Manager for Chrome and Firefox. Local-first with GitHub Gist & WebDAV sync.',
+        'Open-source dual-mode Startpage, Bookmark & Session Manager for Chrome and Firefox. Local-first with GitHub Gist, WebDAV & Google Drive sync.',
       permissions: basePermissions,
-      optional_host_permissions: ['https://api.github.com/*', 'https://*/*', 'http://*/*'],
+      optional_permissions: ['identity'],
+      optional_host_permissions: [
+        'https://api.github.com/*',
+        'https://www.googleapis.com/*',
+        'https://*/*',
+        'http://*/*',
+      ],
       commands: {
         'quick-save-session': {
           suggested_key: {

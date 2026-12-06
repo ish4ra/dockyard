@@ -13,6 +13,7 @@ import type {
   BookmarkCollection,
   BookmarkDisplayLayout,
   BookmarkItem,
+  DeviceSnapshot,
   DockyardSettings,
   LiveOpenWindow,
   SavedSession,
@@ -28,6 +29,7 @@ export function useDockyardStore() {
   const [collections, setCollections] = useState<BookmarkCollection[]>([]);
   const [widgets, setWidgets] = useState<UtilityWidget[]>([]);
   const [sessions, setSessions] = useState<SavedSession[]>([]);
+  const [remoteDevices, setRemoteDevices] = useState<DeviceSnapshot[]>([]);
   const [settings, setSettings] = useState<DockyardSettings>(createDefaultSettings);
   const [openWindows, setOpenWindows] = useState<LiveOpenWindow[]>([]);
   const [toast, setToast] = useState<string | null>(null);
@@ -38,7 +40,7 @@ export function useDockyardStore() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 4200);
+    const t = setTimeout(() => setToast(null), 4500);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -53,18 +55,28 @@ export function useDockyardStore() {
 
   const reloadAll = useCallback(async () => {
     await ensureSeedData();
-    const [ws, cols, wgs, sess, st] = await Promise.all([
+    const [wsRaw, colsRaw, wgsRaw, sessRaw, devsRaw, st] = await Promise.all([
       db.workspaces.orderBy('order').toArray(),
       db.collections.orderBy('order').toArray(),
       db.widgets.orderBy('order').toArray(),
       db.sessions.orderBy('createdAt').reverse().toArray(),
+      db.devices.orderBy('updatedAt').reverse().toArray(),
       getSettings(),
     ]);
+
+    const ws = wsRaw.filter((w) => !w.deletedAt);
+    const cols = colsRaw
+      .filter((c) => !c.deletedAt)
+      .map((c) => ({ ...c, items: (c.items ?? []).filter((i) => !i.deletedAt) }));
+    const wgs = wgsRaw.filter((w) => !w.deletedAt);
+    const sess = sessRaw.filter((s) => !s.deletedAt);
+    const otherDevs = devsRaw.filter((d) => d.deviceId !== st.deviceId);
 
     setWorkspaces(ws);
     setCollections(cols);
     setWidgets(wgs);
     setSessions(sess);
+    setRemoteDevices(otherDevs);
     setSettings(st);
     applyAppearanceToDocument(st.themeId, st.styleId, st.colorScheme);
 
@@ -89,7 +101,6 @@ export function useDockyardStore() {
     api.windows?.onCreated?.addListener(onTabChange);
     api.windows?.onRemoved?.addListener(onTabChange);
 
-    // Sync reloads when another tab/popup updates storage
     const onMessage = (msg: { type?: string }) => {
       if (msg?.type === 'DOCKYARD_DATA_UPDATED') {
         reloadAll();
@@ -119,10 +130,10 @@ export function useDockyardStore() {
       setSettings(next);
       applyAppearanceToDocument(next.themeId, next.styleId, next.colorScheme);
       broadcastUpdate();
-      // Inform background worker if auto-save schedule changed
       if (
         patch.autoSaveEnabled !== undefined ||
-        patch.autoSaveIntervalMinutes !== undefined
+        patch.autoSaveIntervalMinutes !== undefined ||
+        patch.sync !== undefined
       ) {
         getBrowserApi()?.runtime?.sendMessage?.({ type: 'DOCKYARD_RESCHEDULE_ALARM' }).catch?.(() => {});
       }
@@ -131,7 +142,7 @@ export function useDockyardStore() {
     [broadcastUpdate],
   );
 
-  // Workspaces CRUD
+  // Workspaces CRUD (tombstone-safe delete)
   const addWorkspace = useCallback(
     async (name: string) => {
       const trimmed = name.trim();
@@ -161,10 +172,18 @@ export function useDockyardStore() {
         notify('You must keep at least one workspace.');
         return;
       }
+      const now = Date.now();
       await db.transaction('rw', [db.workspaces, db.collections, db.widgets], async () => {
-        await db.workspaces.delete(wsId);
-        await db.collections.where('workspaceId').equals(wsId).delete();
-        await db.widgets.where('workspaceId').equals(wsId).delete();
+        const ws = await db.workspaces.get(wsId);
+        if (ws) await db.workspaces.put({ ...ws, deletedAt: now, updatedAt: now });
+        const wsCols = await db.collections.where('workspaceId').equals(wsId).toArray();
+        for (const c of wsCols) {
+          await db.collections.put({ ...c, deletedAt: now, updatedAt: now });
+        }
+        const wsWidgets = await db.widgets.where('workspaceId').equals(wsId).toArray();
+        for (const w of wsWidgets) {
+          await db.widgets.put({ ...w, deletedAt: now, updatedAt: now });
+        }
       });
       await reloadAll();
       broadcastUpdate();
@@ -184,7 +203,7 @@ export function useDockyardStore() {
     [reloadAll, broadcastUpdate],
   );
 
-  // Collections CRUD
+  // Collections CRUD (tombstone-safe delete)
   const addCollection = useCallback(
     async (params: { title: string; color?: string; workspaceId?: string; displayLayout?: BookmarkDisplayLayout }) => {
       const wsId = params.workspaceId || activeWorkspaceId;
@@ -225,7 +244,11 @@ export function useDockyardStore() {
 
   const deleteCollection = useCallback(
     async (colId: string) => {
-      await db.collections.delete(colId);
+      const existing = await db.collections.get(colId);
+      if (existing) {
+        const now = Date.now();
+        await db.collections.put({ ...existing, deletedAt: now, updatedAt: now });
+      }
       await reloadAll();
       broadcastUpdate();
       notify('Collection deleted');
@@ -233,7 +256,7 @@ export function useDockyardStore() {
     [reloadAll, broadcastUpdate, notify],
   );
 
-  // Bookmarks CRUD
+  // Bookmarks CRUD (tombstone-safe remove)
   const addBookmarkToCollection = useCallback(
     async (
       colId: string,
@@ -244,6 +267,7 @@ export function useDockyardStore() {
       const url = normalizeUrl(input.url);
       if (!url) return;
 
+      const now = Date.now();
       const bm: BookmarkItem = {
         id: createId('bm'),
         title: input.title.trim() || url,
@@ -251,12 +275,13 @@ export function useDockyardStore() {
         favicon: input.favicon,
         note: input.note?.trim() || undefined,
         tags: input.tags ?? [],
-        createdAt: Date.now(),
+        createdAt: now,
+        updatedAt: now,
       };
       await db.collections.put({
         ...col,
         items: [...col.items, bm],
-        updatedAt: Date.now(),
+        updatedAt: now,
       });
       await reloadAll();
       broadcastUpdate();
@@ -268,10 +293,13 @@ export function useDockyardStore() {
     async (colId: string, bookmarkId: string) => {
       const col = await db.collections.get(colId);
       if (!col) return;
+      const now = Date.now();
       await db.collections.put({
         ...col,
-        items: col.items.filter((i) => i.id !== bookmarkId),
-        updatedAt: Date.now(),
+        items: col.items.map((i) =>
+          i.id === bookmarkId ? { ...i, deletedAt: now, updatedAt: now } : i,
+        ),
+        updatedAt: now,
       });
       await reloadAll();
       broadcastUpdate();
@@ -283,6 +311,7 @@ export function useDockyardStore() {
     async (colId: string, by: 'title-asc' | 'newest' | 'dedupe') => {
       const col = await db.collections.get(colId);
       if (!col) return;
+      const now = Date.now();
       let nextItems = [...col.items];
       if (by === 'title-asc') {
         nextItems.sort((a, b) => a.title.localeCompare(b.title));
@@ -290,16 +319,20 @@ export function useDockyardStore() {
         nextItems.sort((a, b) => b.createdAt - a.createdAt);
       } else if (by === 'dedupe') {
         const seen = new Set<string>();
-        const before = nextItems.length;
-        nextItems = nextItems.filter((item) => {
+        let removed = 0;
+        nextItems = nextItems.map((item) => {
+          if (item.deletedAt) return item;
           const key = item.url.replace(/\/+$/, '').toLowerCase();
-          if (seen.has(key)) return false;
+          if (seen.has(key)) {
+            removed++;
+            return { ...item, deletedAt: now, updatedAt: now };
+          }
           seen.add(key);
-          return true;
+          return item;
         });
-        notify(`Removed ${before - nextItems.length} duplicate bookmark(s)`);
+        notify(`Removed ${removed} duplicate bookmark(s)`);
       }
-      await db.collections.put({ ...col, items: nextItems, updatedAt: Date.now() });
+      await db.collections.put({ ...col, items: nextItems, updatedAt: now });
       await reloadAll();
       broadcastUpdate();
     },
@@ -348,17 +381,25 @@ export function useDockyardStore() {
 
   const deleteWidget = useCallback(
     async (widgetId: string) => {
-      await db.widgets.delete(widgetId);
+      const existing = await db.widgets.get(widgetId);
+      if (existing) {
+        const now = Date.now();
+        await db.widgets.put({ ...existing, deletedAt: now, updatedAt: now });
+      }
       await reloadAll();
       broadcastUpdate();
     },
     [reloadAll, broadcastUpdate],
   );
 
-  // Sessions CRUD
+  // Sessions CRUD (tombstone-safe delete)
   const deleteSession = useCallback(
     async (sessionId: string) => {
-      await db.sessions.delete(sessionId);
+      const existing = await db.sessions.get(sessionId);
+      if (existing) {
+        const now = Date.now();
+        await db.sessions.put({ ...existing, deletedAt: now, updatedAt: now });
+      }
       await reloadAll();
       broadcastUpdate();
       notify('Session deleted');
@@ -387,6 +428,7 @@ export function useDockyardStore() {
     collections,
     widgets,
     sessions,
+    remoteDevices,
     settings,
     openWindows,
     totalOpenTabs,

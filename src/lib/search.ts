@@ -1,11 +1,12 @@
 import type {
   BookmarkCollection,
+  DeviceSnapshot,
   LiveOpenWindow,
   SavedSession,
   Workspace,
 } from '@/types/schema';
 
-export type SearchResultKind = 'open-tab' | 'bookmark' | 'session' | 'collection';
+export type SearchResultKind = 'open-tab' | 'remote-tab' | 'bookmark' | 'session' | 'collection';
 
 export interface UnifiedSearchResult {
   id: string;
@@ -30,13 +31,11 @@ function fuzzyScore(query: string, target: string): number {
   const idx = t.indexOf(q);
   if (idx >= 0) return 70 - Math.min(idx, 30);
 
-  // Token match
   const tokens = q.split(/\s+/).filter(Boolean);
   if (tokens.length > 1 && tokens.every((tok) => t.includes(tok))) {
     return 55;
   }
 
-  // Subsequence match
   let qi = 0;
   for (let ti = 0; ti < t.length && qi < q.length; ti++) {
     if (t[ti] === q[qi]) qi++;
@@ -51,13 +50,14 @@ export function searchEverything(params: {
   collections: BookmarkCollection[];
   sessions: SavedSession[];
   openWindows: LiveOpenWindow[];
+  remoteDevices?: DeviceSnapshot[];
   limit?: number;
 }): UnifiedSearchResult[] {
   const results: UnifiedSearchResult[] = [];
   const wsMap = new Map(params.workspaces.map((w) => [w.id, w.name]));
   const q = params.query.trim();
 
-  // 1. Live Open Tabs
+  // 1. Live Open Tabs (This Device)
   for (const win of params.openWindows) {
     for (const tab of win.tabs) {
       const score = Math.max(fuzzyScore(q, tab.title), fuzzyScore(q, tab.url));
@@ -71,17 +71,37 @@ export function searchEverything(params: {
           badge: tab.groupTitle || 'Open Tab',
           tabId: tab.id,
           windowId: tab.windowId,
-          score: score + 5, // Slight priority to jump to already open tabs
+          score: score + 5,
         });
       }
     }
   }
 
-  // 2. Bookmarks
+  // 2. Live Open Tabs on Other Devices
+  for (const dev of params.remoteDevices ?? []) {
+    for (const win of dev.windows) {
+      for (const tab of win.tabs) {
+        const score = Math.max(fuzzyScore(q, tab.title), fuzzyScore(q, tab.url), fuzzyScore(q, dev.deviceName));
+        if (score > 0) {
+          results.push({
+            id: `rem_${dev.deviceId}_${tab.url}`,
+            kind: 'remote-tab',
+            title: tab.title,
+            subtitle: `${dev.deviceName} · ${tab.url}`,
+            url: tab.url,
+            badge: dev.deviceName,
+            score: score + 2,
+          });
+        }
+      }
+    }
+  }
+
+  // 3. Bookmarks
   for (const col of params.collections) {
     const wsName = wsMap.get(col.workspaceId) || 'Workspace';
     for (const bm of col.items) {
-      if (bm.isDivider) continue;
+      if (bm.isDivider || bm.deletedAt) continue;
       const score = Math.max(
         fuzzyScore(q, bm.title),
         fuzzyScore(q, bm.url),
@@ -102,7 +122,7 @@ export function searchEverything(params: {
     }
   }
 
-  // 3. Saved Sessions
+  // 4. Saved Sessions
   for (const sess of params.sessions) {
     const tabMatches = sess.windows.flatMap((w) => w.tabs).map((t) => `${t.title} ${t.url}`).join(' ');
     const score = Math.max(
@@ -115,7 +135,7 @@ export function searchEverything(params: {
         id: `ses_${sess.id}`,
         kind: 'session',
         title: sess.name,
-        subtitle: `${sess.tabCount} tabs · ${sess.windowCount}w · ${new Date(sess.createdAt).toLocaleString()}`,
+        subtitle: `${sess.tabCount} tabs · ${sess.windowCount}w${sess.originDeviceName ? ` · ${sess.originDeviceName}` : ''}`,
         badge: sess.kind === 'manual' ? 'Session' : 'Auto-Save',
         sessionId: sess.id,
         score,

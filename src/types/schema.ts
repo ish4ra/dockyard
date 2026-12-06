@@ -4,6 +4,7 @@ export type ColorScheme = 'dark' | 'light';
 export type LayoutMode = 'startpage' | 'toby';
 export type BookmarkDisplayLayout = 'list' | 'icons' | 'tiles' | 'cloud';
 export type IconSize = 'sm' | 'md' | 'lg' | 'none';
+export type BrowserKind = 'chrome' | 'firefox' | 'chromium';
 
 export interface Workspace {
   id: string;
@@ -13,6 +14,7 @@ export interface Workspace {
   columns: 2 | 3 | 4;
   createdAt: number;
   updatedAt: number;
+  deletedAt?: number;
 }
 
 export interface BookmarkItem {
@@ -25,6 +27,8 @@ export interface BookmarkItem {
   groupName?: string;
   isDivider?: boolean;
   createdAt: number;
+  updatedAt?: number;
+  deletedAt?: number;
 }
 
 export interface BookmarkCollection {
@@ -40,6 +44,7 @@ export interface BookmarkCollection {
   items: BookmarkItem[];
   createdAt: number;
   updatedAt: number;
+  deletedAt?: number;
 }
 
 export type WidgetType = 'notes' | 'tasks' | 'pomodoro';
@@ -57,10 +62,11 @@ export interface UtilityWidget {
   title: string;
   order: number;
   enabled: boolean;
-  content?: string; // Markdown notes
-  tasks?: TaskItem[]; // Todo list
+  content?: string;
+  tasks?: TaskItem[];
   pomodoroMinutes?: number;
   updatedAt: number;
+  deletedAt?: number;
 }
 
 export interface SavedTabGroup {
@@ -105,14 +111,27 @@ export interface SavedSession {
   windows: SavedWindow[];
   fingerprint: string;
   checksum: string;
+  originDeviceName?: string;
+  originBrowser?: BrowserKind;
   createdAt: number;
+  updatedAt: number;
+  deletedAt?: number;
+}
+
+export interface DeviceSnapshot {
+  deviceId: string;
+  deviceName: string;
+  browser: BrowserKind;
+  tabCount: number;
+  windowCount: number;
+  windows: SavedWindow[];
   updatedAt: number;
 }
 
 export interface SearchEngineOption {
   id: string;
   name: string;
-  urlTemplate: string; // e.g. https://duckduckgo.com/?q=%s
+  urlTemplate: string;
   shortcut: string;
 }
 
@@ -134,13 +153,27 @@ export interface WebDAVSyncConfig {
   lastSyncedAt?: number;
 }
 
+export interface GoogleDriveSyncConfig {
+  enabled: boolean;
+  clientId: string;
+  accessToken: string;
+  fileId: string;
+  filename: string;
+  lastSyncedAt?: number;
+}
+
+export type SyncProviderId = 'none' | 'github-gist' | 'webdav' | 'google-drive';
+
 export interface SyncSettings {
-  activeProvider: 'none' | 'github-gist' | 'webdav';
+  activeProvider: SyncProviderId;
   autoSyncOnSave: boolean;
+  autoSyncIntervalMinutes: number;
+  shareLiveTabsAcrossDevices: boolean;
   encryptPayload: boolean;
   passphraseHint?: string;
   githubGist: GitHubGistSyncConfig;
   webdav: WebDAVSyncConfig;
+  googleDrive: GoogleDriveSyncConfig;
 }
 
 export interface DockyardSettings {
@@ -152,7 +185,7 @@ export interface DockyardSettings {
   defaultBookmarkLayout: BookmarkDisplayLayout;
   searchEngineId: string;
   wallpaperUrl: string;
-  wallpaperOpacity: number; // 0 to 1
+  wallpaperOpacity: number;
   showSearchBar: boolean;
   showClockWidget: boolean;
   showRecentSessionCard: boolean;
@@ -164,6 +197,7 @@ export interface DockyardSettings {
   excludePinnedOnClose: boolean;
   sync: SyncSettings;
   deviceId: string;
+  deviceName: string;
   updatedAt: number;
 }
 
@@ -177,13 +211,14 @@ export interface DockyardSessionExportEnvelope {
 
 export interface DockyardFullBackupEnvelope {
   format: 'dockyard-backup';
-  version: 1;
+  version: 2 | 1;
   exportedAt: number;
   appVersion: string;
   workspaces: Workspace[];
   collections: BookmarkCollection[];
   widgets: UtilityWidget[];
   sessions: SavedSession[];
+  devices?: DeviceSnapshot[];
   settings?: Partial<DockyardSettings>;
 }
 

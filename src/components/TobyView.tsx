@@ -3,8 +3,10 @@ import {
   Anchor,
   Archive,
   CopyX,
+  ExternalLink,
   FolderPlus,
   GripVertical,
+  Laptop,
   Pin,
   Plus,
   X,
@@ -14,11 +16,14 @@ import {
   focusBrowserTab,
   getFaviconUrl,
   getHostname,
+  openUrlsBatch,
 } from '@/lib/browser-api';
+import { buildSavedSession, saveSessionValidated } from '@/lib/sessions';
 import { STYLES } from '@/lib/themes';
 import { BookmarkCollectionCard } from '@/components/BookmarkCollectionCard';
 import type {
   BookmarkCollection,
+  DeviceSnapshot,
   DockyardSettings,
   LiveOpenWindow,
   SavedSession,
@@ -33,6 +38,7 @@ interface TobyViewProps {
   allCollections: BookmarkCollection[];
   sessions: SavedSession[];
   openWindows: LiveOpenWindow[];
+  remoteDevices: DeviceSnapshot[];
   settings: DockyardSettings;
   onAddCollection: (params: { title: string; color?: string }) => void;
   onUpdateCollection: (colId: string, patch: Partial<BookmarkCollection>) => void;
@@ -47,6 +53,7 @@ interface TobyViewProps {
   onOpenSessionsDrawer: () => void;
   onRestoreSession: (sessionId: string) => void;
   onRefreshTabs: () => void;
+  onReload: () => Promise<void>;
   onNotify: (msg: string) => void;
 }
 
@@ -58,6 +65,7 @@ export const TobyView: React.FC<TobyViewProps> = ({
   allCollections,
   sessions,
   openWindows,
+  remoteDevices,
   settings,
   onAddCollection,
   onUpdateCollection,
@@ -69,6 +77,7 @@ export const TobyView: React.FC<TobyViewProps> = ({
   onOpenSessionsDrawer,
   onRestoreSession,
   onRefreshTabs,
+  onReload,
   onNotify,
 }) => {
   const [newColTitle, setNewColTitle] = useState('');
@@ -76,6 +85,7 @@ export const TobyView: React.FC<TobyViewProps> = ({
   const [tabFilter, setTabFilter] = useState('');
   const [selectedTabs, setSelectedTabs] = useState<Set<number>>(new Set());
   const [closeAfterDrop, setCloseAfterDrop] = useState(false);
+  const [sidebarView, setSidebarView] = useState<'local' | 'remote'>('local');
 
   const compactMeta = STYLES[settings.styleId]?.monoMeta;
 
@@ -285,39 +295,146 @@ export const TobyView: React.FC<TobyViewProps> = ({
           )}
         </main>
 
-        {/* Right Sidebar: Live Open Tabs */}
+        {/* Right Sidebar: Live Open Tabs (This Device & Other Devices) */}
         <aside className="lg:col-span-3 dy-card space-y-3 lg:sticky lg:top-20 max-h-[82vh] flex flex-col">
-          <div className="flex items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: 'var(--dy-border)' }}>
-            <div>
-              <h3 className="text-xs font-semibold">Live Open Tabs</h3>
-              <p className="text-[11px]" style={{ color: 'var(--dy-muted)' }}>
-                Drag any tab onto a collection
-              </p>
-            </div>
-            {duplicateTabIds.length > 0 && (
-              <button
-                type="button"
-                onClick={handleCloseDuplicates}
-                title="Close duplicate open tabs"
-                className="text-[11px] px-2 py-1 rounded-md flex items-center gap-1 cursor-pointer"
-                style={{ background: 'var(--dy-surface)', color: 'var(--dy-accent)', border: '1px solid var(--dy-border)' }}
+          <div className="space-y-2 pb-2 border-b" style={{ borderColor: 'var(--dy-border)' }}>
+            <div className="flex items-center justify-between gap-2">
+              <div
+                className="flex items-center p-0.5 rounded-lg border text-[11px]"
+                style={{ background: 'var(--dy-surface)', borderColor: 'var(--dy-border)' }}
               >
-                <CopyX className="w-3 h-3" />
-                <span>-{duplicateTabIds.length} dupes</span>
-              </button>
-            )}
+                <button
+                  type="button"
+                  onClick={() => setSidebarView('local')}
+                  className="px-2 py-1 rounded-md cursor-pointer font-medium transition"
+                  style={{
+                    background: sidebarView === 'local' ? 'var(--dy-accent)' : 'transparent',
+                    color: sidebarView === 'local' ? 'var(--dy-accent-text)' : 'var(--dy-muted)',
+                  }}
+                >
+                  Open Tabs
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSidebarView('remote')}
+                  className="px-2 py-1 rounded-md cursor-pointer font-medium transition flex items-center gap-1"
+                  style={{
+                    background: sidebarView === 'remote' ? 'var(--dy-accent)' : 'transparent',
+                    color: sidebarView === 'remote' ? 'var(--dy-accent-text)' : 'var(--dy-muted)',
+                  }}
+                >
+                  <Laptop className="w-3 h-3" />
+                  <span>Devices ({remoteDevices.length})</span>
+                </button>
+              </div>
+              {sidebarView === 'local' && duplicateTabIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleCloseDuplicates}
+                  title="Close duplicate open tabs"
+                  className="text-[11px] px-2 py-1 rounded-md flex items-center gap-1 cursor-pointer"
+                  style={{ background: 'var(--dy-surface)', color: 'var(--dy-accent)', border: '1px solid var(--dy-border)' }}
+                >
+                  <CopyX className="w-3 h-3" />
+                  <span>-{duplicateTabIds.length}</span>
+                </button>
+              )}
+            </div>
+            <p className="text-[11px]" style={{ color: 'var(--dy-muted)' }}>
+              {sidebarView === 'local'
+                ? 'Drag any open tab onto a collection'
+                : 'Live tabs synced from your other browsers & PCs'}
+            </p>
           </div>
 
           <input
             type="text"
             value={tabFilter}
             onChange={(e) => setTabFilter(e.target.value)}
-            placeholder="Filter open tabs..."
+            placeholder={sidebarView === 'local' ? 'Filter open tabs...' : 'Filter remote device tabs...'}
             className="dy-input text-xs px-2.5 py-1.5 w-full"
           />
 
           <div className="flex-1 overflow-y-auto space-y-3 pr-0.5">
-            {openWindows.length === 0 ? (
+            {sidebarView === 'remote' ? (
+              remoteDevices.length === 0 ? (
+                <div className="text-xs text-center py-8 space-y-1.5" style={{ color: 'var(--dy-muted)' }}>
+                  <Laptop className="w-6 h-6 mx-auto opacity-50" />
+                  <div>No other devices synced yet.</div>
+                  <div className="text-[11px]">
+                    Link Chrome, Firefox, Mac, or Windows in <strong>Settings → Sync & Devices</strong> using a{' '}
+                    <code>DY1:</code> Sync Key.
+                  </div>
+                </div>
+              ) : (
+                remoteDevices.map((dev) => {
+                  const devTabs = dev.windows
+                    .flatMap((w) => w.tabs)
+                    .filter((t) => !q || t.title.toLowerCase().includes(q) || t.url.toLowerCase().includes(q));
+                  return (
+                    <div key={dev.deviceId} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 px-1">
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold truncate">{dev.deviceName}</div>
+                          <div className="text-[10px] font-mono" style={{ color: 'var(--dy-muted)' }}>
+                            {dev.tabCount} tabs · {new Date(dev.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const built = await buildSavedSession({
+                              name: `${dev.deviceName} · Snapshot`,
+                              kind: 'imported',
+                              windows: dev.windows,
+                              tags: ['other-device', dev.browser],
+                            });
+                            if (built) {
+                              await saveSessionValidated(built);
+                              await onReload();
+                              onNotify(`Saved ${dev.deviceName}'s tabs into Session Vault`);
+                            }
+                          }}
+                          className="text-[10px] px-2 py-1 rounded border cursor-pointer shrink-0"
+                          style={{ background: 'var(--dy-surface)', borderColor: 'var(--dy-border)', color: 'var(--dy-accent)' }}
+                        >
+                          Save Session
+                        </button>
+                      </div>
+                      {devTabs.map((tab, idx) => {
+                        const fav = getFaviconUrl(tab.url, tab.favIconUrl);
+                        return (
+                          <button
+                            key={`${dev.deviceId}_${idx}`}
+                            type="button"
+                            onClick={() => openUrlsBatch([{ url: tab.url, title: tab.title }], { lazy: false })}
+                            className="w-full dy-surface p-2 flex items-center gap-2 text-left hover:border-[var(--dy-accent)] transition cursor-pointer"
+                          >
+                            {fav && (
+                              <img
+                                src={fav}
+                                alt=""
+                                className="w-4 h-4 rounded-sm shrink-0 object-contain"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                }}
+                              />
+                            )}
+                            <div className="flex-1 min-w-0">
+                              <div className="text-xs font-medium truncate">{tab.title}</div>
+                              <div className="text-[11px] truncate" style={{ color: 'var(--dy-muted)' }}>
+                                {getHostname(tab.url)}
+                              </div>
+                            </div>
+                            <ExternalLink className="w-3 h-3 shrink-0 opacity-60" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })
+              )
+            ) : openWindows.length === 0 ? (
               <div className="text-xs text-center py-8" style={{ color: 'var(--dy-muted)' }}>
                 No other open tabs detected.
               </div>

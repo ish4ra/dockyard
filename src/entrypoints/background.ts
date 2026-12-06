@@ -1,19 +1,35 @@
 import { ensureSeedData, getSettings, db, createId } from '@/lib/db';
 import { getBrowserApi, isRestorableUrl, openDockyardDashboardTab } from '@/lib/browser-api';
 import { captureAndSaveSession, runAutoSaveSnapshot } from '@/lib/sessions';
+import { captureCurrentDeviceHeartbeat, syncNowBiDirectional } from '@/lib/sync/manager';
 
 const AUTOSAVE_ALARM = 'dockyard-autosave';
+const AUTOSYNC_ALARM = 'dockyard-autosync';
 
-async function scheduleAutoSaveAlarm() {
+async function scheduleAlarms() {
   const api = getBrowserApi();
   if (!api?.alarms) return;
   const settings = await getSettings();
+
   await api.alarms.clear(AUTOSAVE_ALARM);
   if (settings.autoSaveEnabled) {
     const periodInMinutes = Math.max(5, settings.autoSaveIntervalMinutes || 15);
     api.alarms.create(AUTOSAVE_ALARM, {
       delayInMinutes: periodInMinutes,
       periodInMinutes,
+    });
+  }
+
+  await api.alarms.clear(AUTOSYNC_ALARM);
+  if (
+    settings.sync.activeProvider !== 'none' &&
+    settings.sync.autoSyncOnSave &&
+    !settings.sync.encryptPayload
+  ) {
+    const syncPeriod = Math.max(5, settings.sync.autoSyncIntervalMinutes || 10);
+    api.alarms.create(AUTOSYNC_ALARM, {
+      delayInMinutes: syncPeriod,
+      periodInMinutes: syncPeriod,
     });
   }
 }
@@ -39,7 +55,7 @@ async function registerContextMenus() {
       contexts: ['page', 'action'],
     });
   } catch {
-    // Ignore duplicate menu registration errors on quick reload
+    // Ignore duplicate registration errors on reload
   }
 }
 
@@ -48,17 +64,34 @@ export default defineBackground(() => {
 
   api?.runtime?.onInstalled?.addListener(async () => {
     await ensureSeedData();
-    await scheduleAutoSaveAlarm();
+    await scheduleAlarms();
     await registerContextMenus();
+    await captureCurrentDeviceHeartbeat().catch(() => {});
   });
 
   api?.runtime?.onStartup?.addListener(async () => {
-    await scheduleAutoSaveAlarm();
+    await scheduleAlarms();
+    await captureCurrentDeviceHeartbeat().catch(() => {});
+    const settings = await getSettings();
+    if (
+      settings.sync.activeProvider !== 'none' &&
+      settings.sync.autoSyncOnSave &&
+      !settings.sync.encryptPayload
+    ) {
+      await syncNowBiDirectional('').catch(() => {});
+    }
   });
 
   api?.alarms?.onAlarm?.addListener(async (alarm) => {
     if (alarm.name === AUTOSAVE_ALARM) {
       await runAutoSaveSnapshot('auto-interval').catch(() => {});
+      await captureCurrentDeviceHeartbeat().catch(() => {});
+    } else if (alarm.name === AUTOSYNC_ALARM) {
+      const settings = await getSettings();
+      if (settings.sync.activeProvider !== 'none' && !settings.sync.encryptPayload) {
+        await syncNowBiDirectional('').catch(() => {});
+        api.runtime?.sendMessage?.({ type: 'DOCKYARD_DATA_UPDATED' }).catch?.(() => {});
+      }
     }
   });
 
@@ -79,7 +112,7 @@ export default defineBackground(() => {
     const url = info.linkUrl || info.pageUrl || tab?.url;
     if (!url || !isRestorableUrl(url)) return;
     await ensureSeedData();
-    const cols = await db.collections.orderBy('order').toArray();
+    const cols = (await db.collections.orderBy('order').toArray()).filter((c) => !c.deletedAt);
     const target = cols[0];
     if (!target) return;
 
@@ -94,6 +127,7 @@ export default defineBackground(() => {
           favicon: tab?.favIconUrl,
           tags: ['context-menu'],
           createdAt: Date.now(),
+          updatedAt: Date.now(),
         },
       ],
       updatedAt: Date.now(),
@@ -112,7 +146,7 @@ export default defineBackground(() => {
 
   api?.runtime?.onMessage?.addListener((msg: { type?: string }) => {
     if (msg?.type === 'DOCKYARD_RESCHEDULE_ALARM') {
-      scheduleAutoSaveAlarm().catch(() => {});
+      scheduleAlarms().catch(() => {});
     }
   });
 });

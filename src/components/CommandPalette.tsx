@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Archive, Bookmark, Globe, Search } from 'lucide-react';
+import { Archive, Bookmark, Globe, Laptop, Search } from 'lucide-react';
 import { searchEverything } from '@/lib/search';
 import { focusBrowserTab } from '@/lib/browser-api';
 import type {
   BookmarkCollection,
+  DeviceSnapshot,
   LiveOpenWindow,
   SavedSession,
   Workspace,
@@ -16,6 +17,7 @@ interface CommandPaletteProps {
   collections: BookmarkCollection[];
   sessions: SavedSession[];
   openWindows: LiveOpenWindow[];
+  remoteDevices: DeviceSnapshot[];
   onRestoreSession: (sessionId: string) => void;
 }
 
@@ -26,6 +28,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   collections,
   sessions,
   openWindows,
+  remoteDevices,
   onRestoreSession,
 }) => {
   const [query, setQuery] = useState('');
@@ -46,9 +49,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         collections,
         sessions,
         openWindows,
-        limit: 20,
+        remoteDevices,
+        limit: 24,
       }),
-    [query, workspaces, collections, sessions, openWindows],
+    [query, workspaces, collections, sessions, openWindows, remoteDevices],
   );
 
   useEffect(() => {
@@ -62,7 +66,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     if (!item) return;
     if (item.kind === 'open-tab' && item.tabId !== undefined) {
       await focusBrowserTab(item.tabId, item.windowId);
-    } else if (item.kind === 'bookmark' && item.url) {
+    } else if ((item.kind === 'bookmark' || item.kind === 'remote-tab') && item.url) {
       window.open(item.url, '_blank', 'noopener');
     } else if (item.kind === 'session' && item.sessionId) {
       onRestoreSession(item.sessionId);
@@ -142,6 +146,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   <div className="flex items-center gap-2.5 min-w-0">
                     {item.kind === 'open-tab' ? (
                       <Globe className="w-4 h-4 shrink-0" style={{ color: 'var(--dy-accent-2)' }} />
+                    ) : item.kind === 'remote-tab' ? (
+                      <Laptop className="w-4 h-4 shrink-0" style={{ color: 'var(--dy-accent)' }} />
                     ) : item.kind === 'session' ? (
                       <Archive className="w-4 h-4 shrink-0" style={{ color: 'var(--dy-accent)' }} />
                     ) : (

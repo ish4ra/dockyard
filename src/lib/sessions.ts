@@ -1,4 +1,4 @@
-import { createId, db, type DockyardDB, getSettings, sha256Hex } from '@/lib/db';
+import { createId, db, detectBrowserKind, type DockyardDB, getSettings, sha256Hex } from '@/lib/db';
 import {
   captureBrowserWindows,
   closeBrowserTabs,
@@ -145,6 +145,7 @@ export async function captureAndSaveSession(
 
   if (windows.length === 0) return null;
 
+  const settings = await getSettings(database);
   const kind = options.kind ?? 'manual';
   const session = await buildSavedSession({
     name: options.name || formatDefaultSessionName(kind),
@@ -155,6 +156,8 @@ export async function captureAndSaveSession(
   });
 
   if (!session) return null;
+  session.originDeviceName = settings.deviceName;
+  session.originBrowser = detectBrowserKind();
   await saveSessionValidated(session, database);
 
   if (options.closeAfterSave && capturedTabIds.length > 0) {

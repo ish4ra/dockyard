@@ -16,8 +16,10 @@
 - **5 Built-In Color Themes & 4 UI Styles:**
   - Themes (Dark + Light pairs): `T1 Midnight Harbor` (default), `T2 Obsidian Emerald`, `T3 Slate & Beacon`, `T4 Nordic Frost`, `T5 Cosmic Dusk`.
   - Styles: `S1 Glass Deck` (default), `S2 Precision Grid`, `S3 Bento Soft`, `S4 Compact Dev`.
-- **Zero Lock-In Sync & Migration:**
-  - Direct **Private GitHub Gist** and **WebDAV** (Nextcloud, OwnCloud, Synology, self-hosted) sync adapters with optional client-side **AES-GCM-256** encryption.
+- **Zero-Server Cross-Device Sync & Migration (`v0.2.0`):**
+  - Direct **Private GitHub Gist**, **WebDAV** (Nextcloud, OwnCloud, Synology, Koofr, self-hosted), and **Google Drive (`appDataFolder`)** sync adapters with optional client-side **AES-GCM-256** encryption.
+  - **1-Click Device Pairing (`DY1:...` Sync Key + QR Code + 6-digit PIN)** to connect Chrome, Firefox, Mac, and Windows in seconds.
+  - **Tombstone-Aware 3-Way Auto-Sync** (`deletedAt` propagation + bookmark-level union merge) and **Cross-Browser "Tabs Open on Other Devices"** live panel & `Ctrl/Cmd+K` search.
   - Importers for **Native Browser Bookmarks**, **Netscape HTML**, **Toby JSON**, and **Tab Session Manager JSON**.
 
 ## Development & Building

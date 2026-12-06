@@ -12,7 +12,7 @@ import type {
   Workspace,
 } from '@/types/schema';
 
-const APP_VERSION = '0.1.0';
+const APP_VERSION = '0.2.0';
 
 export function exportSessionsToJson(sessions: SavedSession[]): string {
   const envelope: DockyardSessionExportEnvelope = {
@@ -20,7 +20,7 @@ export function exportSessionsToJson(sessions: SavedSession[]): string {
     version: 1,
     exportedAt: Date.now(),
     appVersion: APP_VERSION,
-    sessions,
+    sessions: sessions.filter((s) => !s.deletedAt),
   };
   return JSON.stringify(envelope, null, 2);
 }
@@ -47,11 +47,12 @@ export function exportSessionToMarkdown(session: SavedSession): string {
 }
 
 export async function exportFullBackupToJson(database: DockyardDB = db): Promise<string> {
-  const [workspaces, collections, widgets, sessions, settings] = await Promise.all([
+  const [workspaces, collections, widgets, sessions, devices, settings] = await Promise.all([
     database.workspaces.orderBy('order').toArray(),
     database.collections.orderBy('order').toArray(),
     database.widgets.orderBy('order').toArray(),
     database.sessions.orderBy('createdAt').reverse().toArray(),
+    database.devices.toArray(),
     getSettings(database),
   ]);
 
@@ -62,18 +63,20 @@ export async function exportFullBackupToJson(database: DockyardDB = db): Promise
       ...settings.sync,
       githubGist: { ...settings.sync.githubGist, token: '' },
       webdav: { ...settings.sync.webdav, password: '' },
+      googleDrive: { ...settings.sync.googleDrive, accessToken: '' },
     },
   };
 
   const envelope: DockyardFullBackupEnvelope = {
     format: 'dockyard-backup',
-    version: 1,
+    version: 2,
     exportedAt: Date.now(),
     appVersion: APP_VERSION,
     workspaces,
     collections,
     widgets,
     sessions,
+    devices,
     settings: safeSettings,
   };
 
@@ -89,8 +92,8 @@ function escapeHtml(str: string): string {
 }
 
 export async function exportBookmarksToNetscapeHtml(database: DockyardDB = db): Promise<string> {
-  const workspaces = await database.workspaces.orderBy('order').toArray();
-  const collections = await database.collections.orderBy('order').toArray();
+  const workspaces = (await database.workspaces.orderBy('order').toArray()).filter((w) => !w.deletedAt);
+  const collections = (await database.collections.orderBy('order').toArray()).filter((c) => !c.deletedAt);
 
   const lines: string[] = [
     '<!DOCTYPE NETSCAPE-Bookmark-file-1>',
@@ -109,7 +112,7 @@ export async function exportBookmarksToNetscapeHtml(database: DockyardDB = db): 
       lines.push(`    <DT><H3>${escapeHtml(col.title)}</H3>`);
       lines.push('    <DL><p>');
       for (const bm of col.items) {
-        if (bm.isDivider) continue;
+        if (bm.isDivider || bm.deletedAt) continue;
         const addDate = Math.floor((bm.createdAt || Date.now()) / 1000);
         lines.push(
           `      <DT><A HREF="${escapeHtml(bm.url)}" ADD_DATE="${addDate}">${escapeHtml(bm.title)}</A>`,

@@ -1,11 +1,15 @@
 import React, { useRef, useState } from 'react';
 import {
   Cloud,
+  Copy,
   Download,
   FolderSync,
   HardDrive,
+  KeyRound,
+  Laptop,
   Lock,
   Palette,
+  QrCode,
   RefreshCw,
   ShieldCheck,
   Upload,
@@ -21,7 +25,13 @@ import {
   importNetscapeBookmarksHtml,
   triggerFileDownload,
 } from '@/lib/import-export';
-import { pullSyncNow, pushSyncNow, testActiveSyncProvider } from '@/lib/sync/manager';
+import {
+  linkDeviceWithPairingKey,
+  syncNowBiDirectional,
+  testActiveSyncProvider,
+} from '@/lib/sync/manager';
+import { createPairingKey, renderPairingQrDataUrl } from '@/lib/sync/pairing';
+import { authorizeGoogleDriveOAuth } from '@/lib/sync/google-drive';
 import type {
   DockyardSettings,
   SavedSession,
@@ -56,6 +66,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [passphrase, setPassphrase] = useState('');
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
+
+  // Device Pairing states
+  const [genPin, setGenPin] = useState('');
+  const [generatedKey, setGeneratedKey] = useState('');
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [joinKey, setJoinKey] = useState('');
+  const [joinPin, setJoinPin] = useState('');
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!open) return null;
@@ -82,32 +100,71 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
-  const handlePushSync = async () => {
+  const handleBiDirectionalSync = async () => {
     setSyncBusy(true);
     setSyncStatus(null);
     try {
-      const res = await pushSyncNow(passphrase);
+      const res = await syncNowBiDirectional(passphrase);
       await onReload();
       setSyncStatus(res.message);
       onNotify(res.message);
     } catch (err) {
-      setSyncStatus(err instanceof Error ? err.message : 'Sync push failed');
+      setSyncStatus(err instanceof Error ? err.message : 'Sync failed');
     } finally {
       setSyncBusy(false);
     }
   };
 
-  const handlePullSync = async () => {
+  const handleGoogleOAuth = async () => {
     setSyncBusy(true);
     setSyncStatus(null);
     try {
-      const res = await pullSyncNow({ passphrase, conflictStrategy: 'merge' });
-      await onReload();
-      const msg = `Pulled & merged: ${res.summary.collectionsImported} collections, ${res.summary.sessionsImported} sessions.`;
-      setSyncStatus(msg);
-      onNotify(msg);
+      const token = await authorizeGoogleDriveOAuth(settings.sync.googleDrive.clientId);
+      await onPatchSettings({
+        sync: {
+          ...settings.sync,
+          activeProvider: 'google-drive',
+          googleDrive: {
+            ...settings.sync.googleDrive,
+            enabled: true,
+            accessToken: token,
+          },
+        },
+      });
+      setSyncStatus('Connected to Google Drive AppData! Click "Sync Now" to run your first sync.');
+      onNotify('Google Drive connected');
     } catch (err) {
-      setSyncStatus(err instanceof Error ? err.message : 'Sync pull failed');
+      setSyncStatus(err instanceof Error ? err.message : 'Google OAuth failed');
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const handleGeneratePairing = async () => {
+    setSyncStatus(null);
+    try {
+      const key = await createPairingKey(settings, genPin, passphrase);
+      const qr = await renderPairingQrDataUrl(key);
+      setGeneratedKey(key);
+      setQrDataUrl(qr);
+      setSyncStatus('Generated encrypted DY1 Sync Key + QR Code! Paste it on your other device with the same PIN.');
+    } catch (err) {
+      setSyncStatus(err instanceof Error ? err.message : 'Could not generate pairing key');
+    }
+  };
+
+  const handleLinkDevice = async () => {
+    setSyncBusy(true);
+    setSyncStatus(null);
+    try {
+      const res = await linkDeviceWithPairingKey(joinKey, joinPin);
+      await onReload();
+      setJoinKey('');
+      setJoinPin('');
+      setSyncStatus(res.message);
+      onNotify(res.message);
+    } catch (err) {
+      setSyncStatus(err instanceof Error ? err.message : 'Failed to link device');
     } finally {
       setSyncBusy(false);
     }
@@ -177,9 +234,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           style={{ borderColor: 'var(--dy-border)', background: 'var(--dy-surface)' }}
         >
           <div>
-            <h2 className="text-sm font-bold">Dockyard Settings</h2>
+            <h2 className="text-sm font-bold">Dockyard Settings · v0.2</h2>
             <p className="text-xs" style={{ color: 'var(--dy-muted)' }}>
-              Themes, UI Styles, Auto-Save Sessions, GitHub Gist / WebDAV Sync & Backups
+              Themes, UI Styles, Auto-Save Sessions, Cross-Device Pairing & Zero-Server Sync
             </p>
           </div>
           <button type="button" onClick={onClose} className="dy-btn-secondary p-1.5 cursor-pointer">
@@ -196,7 +253,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             [
               ['appearance', 'Themes & Styles', Palette],
               ['sessions', 'Session Engine', HardDrive],
-              ['sync', 'Gist & WebDAV Sync', Cloud],
+              ['sync', 'Sync & Devices', Cloud],
               ['backup', 'Import / Export', FolderSync],
             ] as const
           ).map(([id, label, Icon]) => (
@@ -220,7 +277,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
           {tab === 'appearance' && (
             <>
-              {/* Color Themes (All 5 built-in) */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold">Color Theme Palette (5 Built-In)</span>
@@ -277,7 +333,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              {/* UI Styles (All 4 built-in) */}
               <div className="space-y-2 pt-2 border-t" style={{ borderColor: 'var(--dy-border)' }}>
                 <div className="font-semibold">UI Style Direction (4 Built-In)</div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -317,7 +372,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              {/* Wallpaper & Startpage Visibility */}
               <div className="space-y-3 pt-2 border-t" style={{ borderColor: 'var(--dy-border)' }}>
                 <div className="font-semibold">Startpage Background & Widgets</div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -452,12 +506,65 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {tab === 'sync' && (
             <div className="space-y-4">
+              {/* Device Identity & Auto-Sync */}
+              <div className="dy-surface p-4 space-y-3">
+                <div className="flex items-center gap-2 font-semibold">
+                  <Laptop className="w-3.5 h-3.5" style={{ color: 'var(--dy-accent)' }} />
+                  <span>This Device Identity</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label style={{ color: 'var(--dy-muted)' }}>Device Nickname (shown on other devices)</label>
+                    <input
+                      type="text"
+                      value={settings.deviceName}
+                      onChange={(e) => onPatchSettings({ deviceName: e.target.value })}
+                      placeholder="e.g. M1 MacBook · Firefox"
+                      className="dy-input w-full px-3 py-1.5"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label style={{ color: 'var(--dy-muted)' }}>Background Auto-Sync Interval (minutes)</label>
+                    <input
+                      type="number"
+                      min={5}
+                      max={120}
+                      value={settings.sync.autoSyncIntervalMinutes}
+                      onChange={(e) =>
+                        updateSync({ autoSyncIntervalMinutes: Math.max(5, Number(e.target.value) || 10) })
+                      }
+                      className="dy-input w-full px-3 py-1.5"
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-4">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={settings.sync.autoSyncOnSave}
+                      onChange={(e) => updateSync({ autoSyncOnSave: e.target.checked })}
+                    />
+                    <span>Automatic background 3-way sync</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={settings.sync.shareLiveTabsAcrossDevices}
+                      onChange={(e) => updateSync({ shareLiveTabsAcrossDevices: e.target.checked })}
+                    />
+                    <span>Share this device's live open tabs with my other browsers</span>
+                  </label>
+                </div>
+              </div>
+
+              {/* Provider Selector */}
               <div className="flex flex-wrap items-center gap-2">
                 {(
                   [
-                    ['none', 'Local-Only (Off)'],
+                    ['none', 'Local-Only'],
                     ['github-gist', 'GitHub Private Gist'],
                     ['webdav', 'WebDAV (Nextcloud / Self-Hosted)'],
+                    ['google-drive', 'Google Drive (AppData)'],
                   ] as const
                 ).map(([id, label]) => (
                   <button
@@ -480,8 +587,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="dy-surface p-4 space-y-3">
                   <div className="font-semibold">Private GitHub Gist Configuration</div>
                   <p className="text-[11px]" style={{ color: 'var(--dy-muted)' }}>
-                    Create a GitHub Personal Access Token with only the <code>gist</code> scope. Leave Gist ID blank on
-                    first Push and Dockyard will automatically create a Private Gist for you.
+                    Use a GitHub Personal Access Token with only the <code>gist</code> scope. Leave Gist ID empty on
+                    first Sync and Dockyard will create a Private Gist automatically.
                   </p>
                   <div className="space-y-1">
                     <label style={{ color: 'var(--dy-muted)' }}>Personal Access Token (gist scope)</label>
@@ -497,7 +604,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <label style={{ color: 'var(--dy-muted)' }}>Private Gist ID (auto-filled after first Push)</label>
+                      <label style={{ color: 'var(--dy-muted)' }}>Private Gist ID (auto-filled after first Sync)</label>
                       <input
                         type="text"
                         value={settings.sync.githubGist.gistId}
@@ -527,8 +634,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="dy-surface p-4 space-y-3">
                   <div className="font-semibold">WebDAV Server Configuration</div>
                   <p className="text-[11px]" style={{ color: 'var(--dy-muted)' }}>
-                    Works with Nextcloud, OwnCloud, Synology NAS, Koofr, or any standard WebDAV server. Host permission
-                    is requested dynamically only for your server origin.
+                    Works with Nextcloud, OwnCloud, Synology NAS, Koofr (free 10GB), or any standard WebDAV server.
                   </p>
                   <div className="space-y-1">
                     <label style={{ color: 'var(--dy-muted)' }}>WebDAV Base URL</label>
@@ -578,11 +684,66 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               )}
 
+              {settings.sync.activeProvider === 'google-drive' && (
+                <div className="dy-surface p-4 space-y-3">
+                  <div className="font-semibold">Google Drive Hidden AppData Vault</div>
+                  <p className="text-[11px]" style={{ color: 'var(--dy-muted)' }}>
+                    Stores your vault privately inside Google Drive's hidden <code>appDataFolder</code> (zero access to
+                    your regular Drive files, zero server cost). Authorize via your Google OAuth Client ID or paste an
+                    access token.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label style={{ color: 'var(--dy-muted)' }}>Google OAuth Client ID</label>
+                      <input
+                        type="text"
+                        value={settings.sync.googleDrive.clientId}
+                        onChange={(e) =>
+                          updateSync({ googleDrive: { ...settings.sync.googleDrive, clientId: e.target.value } })
+                        }
+                        placeholder="xxxx.apps.googleusercontent.com"
+                        className="dy-input w-full px-3 py-1.5 font-mono"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label style={{ color: 'var(--dy-muted)' }}>Vault Filename</label>
+                      <input
+                        type="text"
+                        value={settings.sync.googleDrive.filename}
+                        onChange={(e) =>
+                          updateSync({ googleDrive: { ...settings.sync.googleDrive, filename: e.target.value } })
+                        }
+                        className="dy-input w-full px-3 py-1.5 font-mono"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={syncBusy}
+                      onClick={handleGoogleOAuth}
+                      className="dy-btn-primary px-3 py-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      Connect Google Drive (OAuth)
+                    </button>
+                    <input
+                      type="password"
+                      value={settings.sync.googleDrive.accessToken}
+                      onChange={(e) =>
+                        updateSync({ googleDrive: { ...settings.sync.googleDrive, accessToken: e.target.value } })
+                      }
+                      placeholder="Or paste OAuth access token..."
+                      className="dy-input flex-1 min-w-[180px] px-3 py-1.5 font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+
               {settings.sync.activeProvider !== 'none' && (
                 <div className="dy-surface p-4 space-y-3">
                   <div className="flex items-center gap-2 font-semibold">
                     <Lock className="w-3.5 h-3.5" style={{ color: 'var(--dy-accent-2)' }} />
-                    <span>Optional Client-Side Encryption (AES-GCM-256)</span>
+                    <span>End-to-End Encryption (Optional AES-GCM-256) & Sync Actions</span>
                   </div>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -590,7 +751,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       checked={settings.sync.encryptPayload}
                       onChange={(e) => updateSync({ encryptPayload: e.target.checked })}
                     />
-                    <span>Encrypt bookmarks & sessions locally before uploading</span>
+                    <span>Encrypt bookmarks, sessions & live tabs locally before uploading</span>
                   </label>
                   <input
                     type="password"
@@ -598,8 +759,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onChange={(e) => setPassphrase(e.target.value)}
                     placeholder={
                       settings.sync.encryptPayload
-                        ? 'Enter encryption passphrase (never stored in remote file)'
-                        : 'Passphrase (only needed if remote file is encrypted)'
+                        ? 'Enter encryption passphrase (required for sync)'
+                        : 'Optional passphrase (only needed if vault is encrypted)'
                     }
                     className="dy-input w-full px-3 py-1.5"
                   />
@@ -617,31 +778,116 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <button
                       type="button"
                       disabled={syncBusy}
-                      onClick={handlePushSync}
-                      className="dy-btn-primary px-3.5 py-1.5 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      onClick={handleBiDirectionalSync}
+                      className="dy-btn-primary px-4 py-1.5 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>Push to Remote</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={syncBusy}
-                      onClick={handlePullSync}
-                      className="dy-btn-secondary px-3.5 py-1.5 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Pull & Merge</span>
+                      <RefreshCw className={`w-3.5 h-3.5 ${syncBusy ? 'animate-spin' : ''}`} />
+                      <span>Sync Now (3-Way Merge)</span>
                     </button>
                   </div>
+                </div>
+              )}
 
-                  {syncStatus && (
-                    <div
-                      className="p-2.5 rounded-lg border text-xs"
-                      style={{ background: 'var(--dy-bg)', borderColor: 'var(--dy-accent)' }}
+              {/* 1-Click Cross-Device Pairing (DY1: Sync Key + QR Code) */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {/* Generate Pairing Key */}
+                <div className="dy-surface p-4 space-y-2.5">
+                  <div className="flex items-center gap-1.5 font-semibold">
+                    <QrCode className="w-3.5 h-3.5" style={{ color: 'var(--dy-accent)' }} />
+                    <span>Connect Another Device</span>
+                  </div>
+                  <p className="text-[11px]" style={{ color: 'var(--dy-muted)' }}>
+                    Encrypt your sync config with a temporary PIN to generate a 1-click <code>DY1:</code> Sync Key &
+                    QR code for your other browser/PC.
+                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="password"
+                      value={genPin}
+                      onChange={(e) => setGenPin(e.target.value)}
+                      placeholder="6-digit PIN..."
+                      className="dy-input flex-1 px-2.5 py-1.5 font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleGeneratePairing}
+                      className="dy-btn-primary px-3 py-1.5 cursor-pointer shrink-0"
                     >
-                      {syncStatus}
+                      Generate
+                    </button>
+                  </div>
+                  {generatedKey && (
+                    <div className="space-y-2 pt-1">
+                      {qrDataUrl && (
+                        <div className="flex justify-center p-2 rounded-lg bg-white">
+                          <img src={qrDataUrl} alt="Dockyard Sync QR" className="w-36 h-36" />
+                        </div>
+                      )}
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          readOnly
+                          value={generatedKey}
+                          className="dy-input flex-1 px-2 py-1 font-mono text-[10px]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(generatedKey).catch(() => {});
+                            onNotify('Copied DY1 Sync Key to clipboard');
+                          }}
+                          className="dy-btn-secondary p-1.5 cursor-pointer"
+                          title="Copy DY1 Sync Key"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   )}
+                </div>
+
+                {/* Join / Link Existing Device */}
+                <div className="dy-surface p-4 space-y-2.5">
+                  <div className="flex items-center gap-1.5 font-semibold">
+                    <KeyRound className="w-3.5 h-3.5" style={{ color: 'var(--dy-accent-2)' }} />
+                    <span>Link Existing Device</span>
+                  </div>
+                  <p className="text-[11px]" style={{ color: 'var(--dy-muted)' }}>
+                    Paste a <code>DY1:...</code> Sync Key from Chrome, Firefox, Mac, or Windows + enter your PIN to
+                    connect & merge instantly.
+                  </p>
+                  <textarea
+                    rows={3}
+                    value={joinKey}
+                    onChange={(e) => setJoinKey(e.target.value)}
+                    placeholder="DY1:eyJmb3JtYXQi..."
+                    className="dy-input w-full px-2.5 py-1.5 font-mono text-[11px] resize-none"
+                  />
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="password"
+                      value={joinPin}
+                      onChange={(e) => setJoinPin(e.target.value)}
+                      placeholder="Enter 6-digit PIN"
+                      className="dy-input flex-1 px-2.5 py-1.5 font-mono"
+                    />
+                    <button
+                      type="button"
+                      disabled={syncBusy || !joinKey.trim() || !joinPin.trim()}
+                      onClick={handleLinkDevice}
+                      className="dy-btn-primary px-3 py-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                    >
+                      Link & Sync
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {syncStatus && (
+                <div
+                  className="p-2.5 rounded-lg border text-xs"
+                  style={{ background: 'var(--dy-bg)', borderColor: 'var(--dy-accent)' }}
+                >
+                  {syncStatus}
                 </div>
               )}
             </div>

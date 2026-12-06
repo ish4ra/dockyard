@@ -151,4 +151,111 @@ describe('Dockyard Core Engine', () => {
 
     await expect(decryptSyncText(encrypted, 'wrong-passphrase')).rejects.toThrow();
   });
+
+  it('merges cross-device snapshots with deletedAt tombstones and union-merges bookmarks inside the same collection', async () => {
+    const { mergeDockyardSnapshots } = await import('@/lib/sync/merge');
+    const t0 = 1_700_000_000_000;
+    const t1 = t0 + 10_000;
+    const t2 = t0 + 20_000;
+
+    const { merged, stats } = mergeDockyardSnapshots(
+      {
+        workspaces: [{ id: 'ws1', name: 'Home', icon: 'Compass', order: 0, columns: 3, createdAt: t0, updatedAt: t0 }],
+        collections: [
+          {
+            id: 'c1',
+            workspaceId: 'ws1',
+            title: 'Dev',
+            color: '#38BDF8',
+            order: 0,
+            displayLayout: 'list',
+            iconSize: 'sm',
+            tags: [],
+            createdAt: t0,
+            updatedAt: t1,
+            items: [
+              { id: 'b1', title: 'Old Deleted', url: 'https://old.test', tags: [], createdAt: t0, updatedAt: t2, deletedAt: t2 },
+              { id: 'b2', title: 'Mac Link', url: 'https://mac.test', tags: [], createdAt: t1, updatedAt: t1 },
+            ],
+          },
+        ],
+        widgets: [],
+        sessions: [],
+        devices: [
+          {
+            deviceId: 'dev_mac',
+            deviceName: 'M1 Mac · Firefox',
+            browser: 'firefox',
+            tabCount: 1,
+            windowCount: 1,
+            windows: [{ tabGroups: [], tabs: [{ title: 'MDN', url: 'https://developer.mozilla.org', pinned: false, index: 0 }] }],
+            updatedAt: Date.now(),
+          },
+        ],
+      },
+      {
+        workspaces: [{ id: 'ws1', name: 'Home', icon: 'Compass', order: 0, columns: 3, createdAt: t0, updatedAt: t0 }],
+        collections: [
+          {
+            id: 'c1',
+            workspaceId: 'ws1',
+            title: 'Dev',
+            color: '#38BDF8',
+            order: 0,
+            displayLayout: 'list',
+            iconSize: 'sm',
+            tags: [],
+            createdAt: t0,
+            updatedAt: t1,
+            items: [
+              { id: 'b1', title: 'Old Deleted', url: 'https://old.test', tags: [], createdAt: t0, updatedAt: t0 },
+              { id: 'b3', title: 'Windows Link', url: 'https://win.test', tags: [], createdAt: t1, updatedAt: t1 },
+            ],
+          },
+        ],
+        widgets: [],
+        sessions: [],
+        devices: [
+          {
+            deviceId: 'dev_win',
+            deviceName: 'Windows PC · Chrome',
+            browser: 'chrome',
+            tabCount: 1,
+            windowCount: 1,
+            windows: [{ tabGroups: [], tabs: [{ title: 'GitHub', url: 'https://github.com', pinned: false, index: 0 }] }],
+            updatedAt: Date.now(),
+          },
+        ],
+      },
+    );
+
+    const col = merged.collections.find((c) => c.id === 'c1')!;
+    const activeItems = col.items.filter((i) => !i.deletedAt);
+    expect(activeItems.map((i) => i.id).sort()).toEqual(['b2', 'b3']);
+    expect(col.items.find((i) => i.id === 'b1')?.deletedAt).toBe(t2);
+    expect(stats.devicesMerged).toBe(2);
+  });
+
+  it('generates and decrypts PIN-protected DY1 pairing keys and QR codes cleanly', async () => {
+    const { createPairingKey, decodePairingKey, renderPairingQrDataUrl } = await import('@/lib/sync/pairing');
+    const settings = await getSettings(testDb);
+    settings.sync.activeProvider = 'github-gist';
+    settings.sync.githubGist.token = 'ghp_test_token_12345';
+    settings.sync.githubGist.gistId = 'gist_abc987';
+    settings.sync.encryptPayload = true;
+
+    const pairingKey = await createPairingKey(settings, '482910', 'vault-master-pass');
+    expect(pairingKey.startsWith('DY1:')).toBe(true);
+
+    const decoded = await decodePairingKey(pairingKey, '482910');
+    expect(decoded.provider).toBe('github-gist');
+    expect(decoded.githubGist?.token).toBe('ghp_test_token_12345');
+    expect(decoded.githubGist?.gistId).toBe('gist_abc987');
+    expect(decoded.e2eePassphrase).toBe('vault-master-pass');
+
+    await expect(decodePairingKey(pairingKey, '000000')).rejects.toThrow();
+
+    const qr = await renderPairingQrDataUrl(pairingKey);
+    expect(qr.startsWith('data:image/png;base64,')).toBe(true);
+  });
 });
