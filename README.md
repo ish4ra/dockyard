@@ -69,12 +69,6 @@
 
 ## `02` · Zero-Server Sync &amp; Companion PWA
 
-<div align="center">
-  <img src="assets/readme/sync-vault-3d.webp" alt="Dockyard Zero-Server Encrypted Vault and Companion Mobile PWA" width="100%" />
-</div>
-
-<br />
-
 Dockyard runs **100% locally by default** with zero proprietary servers. When you want cross-browser sync across **Chrome, Brave, Edge, Arc, Brizo, Firefox, and Mobile**, bring your own free storage with client-side **AES-GCM-256 (`PBKDF2-SHA256`)** encryption.
 
 <table>
