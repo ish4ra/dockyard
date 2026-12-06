@@ -41,7 +41,7 @@
 ## `01` · One Deck. Two Ways to Work.
 
 <div align="center">
-  <img src="assets/readme/dual-mode-3d.webp" alt="Dockyard Startpage Mode and Toby 3-Pane Workspace" width="100%" />
+  <img src="assets/readme/dual-mode-preview.webp" alt="Dockyard Startpage Mode and Toby 3-Pane Workspace" width="100%" />
 </div>
 
 <br />
@@ -68,6 +68,12 @@
 <br />
 
 ## `02` · Zero-Server Sync &amp; Companion PWA
+
+<div align="center">
+  <img src="assets/readme/sync-overview.webp" alt="Dockyard Zero-Server Encrypted Sync and Companion Mobile PWA" width="100%" />
+</div>
+
+<br />
 
 Dockyard runs **100% locally by default** with zero proprietary servers. When you want cross-browser sync across **Chrome, Brave, Edge, Arc, Brizo, Firefox, and Mobile**, bring your own free storage with client-side **AES-GCM-256 (`PBKDF2-SHA256`)** encryption.
 
@@ -99,7 +105,7 @@ Dockyard runs **100% locally by default** with zero proprietary servers. When yo
 ## `03` · Five Sculpted Themes · Four UI Styles
 
 <div align="center">
-  <img src="assets/readme/themes-gallery-3d.webp" alt="Dockyard Five Built-In Themes Showcase" width="100%" />
+  <img src="assets/readme/themes-gallery.webp" alt="Dockyard Five Built-In Themes Showcase" width="100%" />
 </div>
 
 <br />
