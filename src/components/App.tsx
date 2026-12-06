@@ -1,0 +1,223 @@
+import React, { useEffect, useState } from 'react';
+import { useDockyardStore } from '@/store/useDockyardStore';
+import { restoreSessionById } from '@/lib/sessions';
+import { Header } from '@/components/Header';
+import { StartpageView } from '@/components/StartpageView';
+import { TobyView } from '@/components/TobyView';
+import { SessionsDrawer } from '@/components/SessionsDrawer';
+import { SaveSessionModal } from '@/components/SaveSessionModal';
+import { CommandPalette } from '@/components/CommandPalette';
+import { SettingsModal } from '@/components/SettingsModal';
+
+export const App: React.FC = () => {
+  const store = useDockyardStore();
+  const [sessionsDrawerOpen, setSessionsDrawerOpen] = useState(false);
+  const [saveModalOpen, setSaveModalOpen] = useState(false);
+  const [saveSelectedTabIds, setSaveSelectedTabIds] = useState<number[] | undefined>(undefined);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Global keyboard shortcuts: Ctrl/Cmd+K (Command Palette) & Alt+Shift+S (Save Session)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      } else if (e.altKey && e.shiftKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        setSaveSelectedTabIds(undefined);
+        setSaveModalOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  if (store.loading) {
+    return (
+      <div className="min-h-screen dy-app-bg flex items-center justify-center text-xs opacity-70">
+        Loading Dockyard...
+      </div>
+    );
+  }
+
+  const activeWorkspace =
+    store.workspaces.find((w) => w.id === store.activeWorkspaceId) ?? store.workspaces[0];
+  const activeCollections = store.collections.filter(
+    (c) => c.workspaceId === activeWorkspace?.id,
+  );
+  const activeWidgets = store.widgets.filter((w) => w.workspaceId === activeWorkspace?.id);
+
+  const handleRestoreSession = async (sessionId: string) => {
+    const count = await restoreSessionById(sessionId, {
+      target: 'new-windows',
+      lazy: store.settings.defaultLazyRestore,
+    });
+    store.notify(
+      `Restored ${count} tab(s)${store.settings.defaultLazyRestore ? ' in Lazy mode' : ''}`,
+    );
+  };
+
+  return (
+    <div className="min-h-screen dy-app-bg relative overflow-x-hidden">
+      {/* Optional User Wallpaper Layer */}
+      {store.settings.wallpaperUrl && (
+        <div
+          className="fixed inset-0 pointer-events-none bg-cover bg-center z-0"
+          style={{
+            backgroundImage: `url("${store.settings.wallpaperUrl}")`,
+            opacity: store.settings.wallpaperOpacity,
+          }}
+        />
+      )}
+
+      <div className="relative z-10 min-h-screen flex flex-col">
+        <Header
+          workspaces={store.workspaces}
+          activeWorkspaceId={activeWorkspace?.id || ''}
+          onSelectWorkspace={store.setActiveWorkspaceId}
+          onAddWorkspace={store.addWorkspace}
+          onDeleteWorkspace={store.deleteWorkspace}
+          settings={store.settings}
+          onSwitchMode={(layoutMode) => store.patchSettings({ layoutMode })}
+          onToggleScheme={() =>
+            store.patchSettings({
+              colorScheme: store.settings.colorScheme === 'dark' ? 'light' : 'dark',
+            })
+          }
+          totalOpenTabs={store.totalOpenTabs}
+          sessionsCount={store.sessions.length}
+          onOpenSaveSession={() => {
+            setSaveSelectedTabIds(undefined);
+            setSaveModalOpen(true);
+          }}
+          onOpenSessionsDrawer={() => setSessionsDrawerOpen(true)}
+          onOpenCommandPalette={() => setPaletteOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+
+        {/* Toast Notification */}
+        {store.toast && (
+          <div className="fixed bottom-5 right-5 z-50 max-w-sm">
+            <div
+              className="px-4 py-2.5 rounded-xl border shadow-2xl text-xs flex items-center justify-between gap-3 backdrop-blur-xl"
+              style={{
+                background: 'var(--dy-card-solid)',
+                borderColor: 'var(--dy-accent)',
+                color: 'var(--dy-text)',
+              }}
+            >
+              <span>{store.toast}</span>
+              <button
+                type="button"
+                onClick={store.clearToast}
+                className="opacity-65 hover:opacity-100 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Dual-Mode Main Canvas */}
+        <div className="flex-1">
+          {store.settings.layoutMode === 'startpage' && activeWorkspace ? (
+            <StartpageView
+              workspace={activeWorkspace}
+              collections={activeCollections}
+              widgets={activeWidgets}
+              latestSession={store.sessions[0]}
+              totalOpenTabs={store.totalOpenTabs}
+              settings={store.settings}
+              onPatchSettings={store.patchSettings}
+              onAddCollection={store.addCollection}
+              onUpdateCollection={store.updateCollection}
+              onDeleteCollection={store.deleteCollection}
+              onAddBookmark={store.addBookmarkToCollection}
+              onRemoveBookmark={store.removeBookmark}
+              onSortItems={store.sortCollectionItems}
+              onAddWidget={store.addWidget}
+              onUpdateWidget={store.updateWidget}
+              onDeleteWidget={store.deleteWidget}
+              onRestoreSession={handleRestoreSession}
+              onUpdateColumns={store.updateWorkspaceColumns}
+              onNotify={store.notify}
+            />
+          ) : (
+            <TobyView
+              workspaces={store.workspaces}
+              activeWorkspaceId={activeWorkspace?.id || ''}
+              onSelectWorkspace={store.setActiveWorkspaceId}
+              collections={activeCollections}
+              allCollections={store.collections}
+              sessions={store.sessions}
+              openWindows={store.openWindows}
+              settings={store.settings}
+              onAddCollection={store.addCollection}
+              onUpdateCollection={store.updateCollection}
+              onDeleteCollection={store.deleteCollection}
+              onAddBookmark={store.addBookmarkToCollection}
+              onRemoveBookmark={store.removeBookmark}
+              onSortItems={store.sortCollectionItems}
+              onOpenSaveSession={(tabIds) => {
+                setSaveSelectedTabIds(tabIds);
+                setSaveModalOpen(true);
+              }}
+              onOpenSessionsDrawer={() => setSessionsDrawerOpen(true)}
+              onRestoreSession={handleRestoreSession}
+              onRefreshTabs={store.refreshOpenTabs}
+              onNotify={store.notify}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Overlays & Modals */}
+      <SessionsDrawer
+        open={sessionsDrawerOpen}
+        onClose={() => setSessionsDrawerOpen(false)}
+        sessions={store.sessions}
+        workspaces={store.workspaces}
+        activeWorkspaceId={activeWorkspace?.id || 'ws_home'}
+        defaultLazy={store.settings.defaultLazyRestore}
+        onReload={store.reloadAll}
+        onDeleteSession={store.deleteSession}
+        onRenameSession={store.renameSession}
+        onNotify={store.notify}
+      />
+
+      <SaveSessionModal
+        open={saveModalOpen}
+        onClose={() => setSaveModalOpen(false)}
+        selectedTabIds={saveSelectedTabIds}
+        defaultExcludePinned={store.settings.excludePinnedOnClose}
+        onSaved={async (msg) => {
+          await store.reloadAll();
+          await store.refreshOpenTabs();
+          store.notify(msg);
+        }}
+      />
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        workspaces={store.workspaces}
+        collections={store.collections}
+        sessions={store.sessions}
+        openWindows={store.openWindows}
+        onRestoreSession={handleRestoreSession}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={store.settings}
+        sessions={store.sessions}
+        activeWorkspaceId={activeWorkspace?.id || 'ws_home'}
+        onPatchSettings={store.patchSettings}
+        onReload={store.reloadAll}
+        onNotify={store.notify}
+      />
+    </div>
+  );
+};
