@@ -3,6 +3,7 @@ import {
   Cloud,
   Copy,
   Download,
+  ExternalLink,
   FolderSync,
   HardDrive,
   KeyRound,
@@ -12,6 +13,7 @@ import {
   QrCode,
   RefreshCw,
   ShieldCheck,
+  Smartphone,
   Upload,
   X,
 } from 'lucide-react';
@@ -880,6 +882,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </button>
                   </div>
                 </div>
+              </div>
+
+              {/* Companion Read-Only Web Viewer (PWA) */}
+              <div className="dy-surface p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1 min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 font-semibold">
+                    <Smartphone className="w-3.5 h-3.5" style={{ color: 'var(--dy-accent)' }} />
+                    <span>Mobile &amp; Companion Web Viewer (PWA)</span>
+                  </div>
+                  <p className="text-[11px]" style={{ color: 'var(--dy-muted)' }}>
+                    Open your synced bookmarks, sessions, and desktop live tabs read-only on Android, iOS, or any
+                    browser using your <code>DY1:</code> Sync Key + PIN — 100% client-side decryption.
+                  </p>
+                </div>
+                <a
+                  href="https://ish4ra.github.io/dockyard/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="dy-btn-secondary px-3 py-1.5 inline-flex items-center gap-1.5 shrink-0"
+                >
+                  <span>Open Web Viewer</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
               </div>
 
               {syncStatus && (

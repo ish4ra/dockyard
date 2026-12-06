@@ -1,0 +1,29 @@
+{
+  "name": "Dockyard Companion",
+  "short_name": "Dockyard",
+  "description": "Zero-server read-only viewer for your encrypted Dockyard bookmarks, sessions, and synced desktop tabs.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#070C17",
+  "theme_color": "#070C17",
+  "icons": [
+    {
+      "src": "./icon/icon-128.png",
+      "sizes": "128x128",
+      "type": "image/png"
+    },
+    {
+      "src": "./icon/icon-256.png",
+      "sizes": "256x256",
+      "type": "image/png"
+    },
+    {
+      "src": "./icon/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
