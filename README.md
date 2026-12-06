@@ -1,8 +1,6 @@
 <div align="center">
 
-<a href="#01--one-deck-two-ways-to-work">
-  <img src="assets/readme/hero-banner.webp" alt="Dockyard — Startpage, Bookmarks & Sessions" width="100%" />
-</a>
+<a href="#01--one-deck-two-ways-to-work"><img src="assets/readme/hero-banner.webp" alt="Dockyard — Startpage, Bookmarks & Sessions" width="100%" /></a>
 
 <br />
 <br />
@@ -12,18 +10,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/ish4ra/dockyard/actions/workflows/ci.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/ish4ra/dockyard/ci.yml?branch=main&style=flat-square&label=build&labelColor=070C17&color=2DD4BF" alt="CI Status" />
-  </a>
-  <a href="#05--install-migrate--build">
-    <img src="https://img.shields.io/badge/Chrome_%26_Firefox-Manifest_V3-38BDF8?style=flat-square&labelColor=070C17" alt="Chrome and Firefox MV3" />
-  </a>
-  <a href="https://ish4ra.github.io/dockyard/">
-    <img src="https://img.shields.io/badge/Companion-Web_PWA-2DD4BF?style=flat-square&labelColor=070C17" alt="Companion Web PWA" />
-  </a>
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-MIT-38BDF8?style=flat-square&labelColor=070C17" alt="MIT License" />
-  </a>
+  <a href="#05--install-migrate--build"><img src="https://img.shields.io/badge/Chrome-MV3-38BDF8?style=flat-square&logo=googlechrome&logoColor=white" alt="Chrome MV3" /></a> <a href="#05--install-migrate--build"><img src="https://img.shields.io/badge/Firefox-MV3-2DD4BF?style=flat-square&logo=firefoxbrowser&logoColor=white" alt="Firefox MV3" /></a> <a href="#02--zero-server-sync--companion-pwa"><img src="https://img.shields.io/badge/Sync-Gist%20%7C%20WebDAV%20%7C%20GDrive-0E1629?style=flat-square&labelColor=070C17" alt="Sync Providers" /></a> <a href="https://ish4ra.github.io/dockyard/"><img src="https://img.shields.io/badge/Companion-Web_PWA-0E1629?style=flat-square&labelColor=070C17&color=38BDF8" alt="Companion Web PWA" /></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-34D399?style=flat-square" alt="MIT License" /></a>
 </p>
 
 <p>
