@@ -1,0 +1,35 @@
+{
+  "approved_logo": "concept-b-bookmark-mooring-d-approved.jpg",
+  "default_preset": {
+    "theme": "T1 Midnight Harbor",
+    "style": "S1 Glass Deck",
+    "mode": "startpage",
+    "scheme": "dark"
+  },
+  "assets": [
+    {
+      "key": "approved",
+      "path": "assets/brand/concept-b-bookmark-mooring-d-approved.jpg",
+      "sha256": "46f912f8b90f6141ab2d0408d4242c63ce1416df5bba58a26aef28f8e2e9f88c",
+      "size_bytes": 331907
+    },
+    {
+      "key": "backup_a",
+      "path": "assets/brand/backups/concept-a-origami-vessel.jpg",
+      "sha256": "894e1c56ec1f255ef9f0152aca73d150fcd019ef0263f3a4e1cc0f44478111a8",
+      "size_bytes": 465702
+    },
+    {
+      "key": "backup_c",
+      "path": "assets/brand/backups/concept-c-tactile-docking-bay.jpg",
+      "sha256": "ea12a12d8ab20074125bcba2f2d4e9701b76c71873bc42e14df1f30a538f8583",
+      "size_bytes": 389658
+    },
+    {
+      "key": "backup_d",
+      "path": "assets/brand/backups/concept-d-lighthouse-bookmark.jpg",
+      "sha256": "dad1821339e8becd844730ba6b0bc8f34ae8229a1f47ad330661f83f12c3362c",
+      "size_bytes": 377166
+    }
+  ]
+}

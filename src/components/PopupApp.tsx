@@ -67,16 +67,12 @@ export const PopupApp: React.FC = () => {
     <div className="w-[360px] dy-app-bg p-3.5 space-y-3 text-xs">
       {/* Header */}
       <div className="flex items-center justify-between pb-2.5 border-b" style={{ borderColor: 'var(--dy-border)' }}>
-        <div className="flex items-center gap-2">
-          <div
-            className="w-7 h-7 rounded-lg flex items-center justify-center"
-            style={{
-              background: 'linear-gradient(135deg, var(--dy-accent), var(--dy-accent-2))',
-              color: 'var(--dy-accent-text)',
-            }}
-          >
-            <Anchor className="w-4 h-4 stroke-[2.4]" />
-          </div>
+        <div className="flex items-center gap-2.5">
+          <img
+            src="/icon/icon-96.png"
+            alt="Dockyard"
+            className="w-7 h-7 rounded-lg shadow-sm object-contain"
+          />
           <div>
             <div className="font-bold text-sm leading-tight">Dockyard</div>
             <div className="text-[11px]" style={{ color: 'var(--dy-muted)' }}>

@@ -68,16 +68,12 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
         {/* Left: Brand + Workspace Tabs */}
         <div className="flex items-center gap-3 min-w-0 flex-wrap">
-          <div className="flex items-center gap-2 shrink-0 select-none">
-            <div
-              className="w-8 h-8 rounded-lg flex items-center justify-center shadow-sm"
-              style={{
-                background: 'linear-gradient(135deg, var(--dy-accent), var(--dy-accent-2))',
-                color: 'var(--dy-accent-text)',
-              }}
-            >
-              <Anchor className="w-4 h-4 stroke-[2.4]" />
-            </div>
+          <div className="flex items-center gap-2.5 shrink-0 select-none">
+            <img
+              src="/icon/icon-96.png"
+              alt="Dockyard"
+              className="w-8 h-8 rounded-lg shadow-sm object-contain"
+            />
             <span className="font-bold text-sm tracking-tight">Dockyard</span>
           </div>
 
