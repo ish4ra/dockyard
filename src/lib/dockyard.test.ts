@@ -258,4 +258,47 @@ describe('Dockyard Core Engine', () => {
     const qr = await renderPairingQrDataUrl(pairingKey);
     expect(qr.startsWith('data:image/png;base64,')).toBe(true);
   });
+
+  it('reorders bookmarks within a collection and moves bookmarks across collections with tombstones', async () => {
+    const { moveBookmarkInDb, reorderCollectionsInDb } = await import('@/lib/dnd');
+    const cols = (await testDb.collections.where('workspaceId').equals('ws_home').toArray())
+      .filter((c) => !c.deletedAt)
+      .sort((a, b) => a.order - b.order);
+    expect(cols.length).toBeGreaterThanOrEqual(2);
+
+    const [colA, colB] = cols;
+    const origIds = colA.items.filter((i) => !i.deletedAt).map((i) => i.id);
+    expect(origIds.length).toBeGreaterThanOrEqual(2);
+
+    // Same-collection reorder: move last active item before first
+    const lastId = origIds[origIds.length - 1];
+    const firstId = origIds[0];
+    const reordered = await moveBookmarkInDb(colA.id, lastId, colA.id, firstId, testDb);
+    expect(reordered).toBe(true);
+
+    const updatedA = (await testDb.collections.get(colA.id))!;
+    const activeAfterReorder = updatedA.items.filter((i) => !i.deletedAt).map((i) => i.id);
+    expect(activeAfterReorder[0]).toBe(lastId);
+
+    // Cross-collection move: move first active item from colA to colB
+    const movedTitle = updatedA.items.find((i) => i.id === lastId)!.title;
+    const movedAcross = await moveBookmarkInDb(colA.id, lastId, colB.id, undefined, testDb);
+    expect(movedAcross).toBe(true);
+
+    const afterMoveA = (await testDb.collections.get(colA.id))!;
+    const afterMoveB = (await testDb.collections.get(colB.id))!;
+    // Source item is tombstoned (not hard deleted)
+    expect(afterMoveA.items.find((i) => i.id === lastId)?.deletedAt).toBeDefined();
+    // Target collection received the moved bookmark
+    expect(afterMoveB.items.some((i) => !i.deletedAt && i.title === movedTitle)).toBe(true);
+
+    // Reorder collections inside ws_home: swap colB before colA
+    const swapped = await reorderCollectionsInDb('ws_home', colB.id, colA.id, testDb);
+    expect(swapped).toBe(true);
+    const orderedCols = (await testDb.collections.where('workspaceId').equals('ws_home').toArray())
+      .filter((c) => !c.deletedAt)
+      .sort((a, b) => a.order - b.order);
+    expect(orderedCols[0].id).toBe(colB.id);
+    expect(orderedCols[1].id).toBe(colA.id);
+  });
 });

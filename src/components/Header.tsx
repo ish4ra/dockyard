@@ -18,6 +18,7 @@ interface HeaderProps {
   activeWorkspaceId: string;
   onSelectWorkspace: (id: string) => void;
   onAddWorkspace: (name: string) => void;
+  onRenameWorkspace?: (id: string, name: string) => void;
   onDeleteWorkspace: (id: string) => void;
   settings: DockyardSettings;
   onSwitchMode: (mode: LayoutMode) => void;
@@ -35,6 +36,7 @@ export const Header: React.FC<HeaderProps> = ({
   activeWorkspaceId,
   onSelectWorkspace,
   onAddWorkspace,
+  onRenameWorkspace,
   onDeleteWorkspace,
   settings,
   onSwitchMode,
@@ -48,6 +50,8 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const [addingWs, setAddingWs] = useState(false);
   const [newWsName, setNewWsName] = useState('');
+  const [renamingWsId, setRenamingWsId] = useState<string | null>(null);
+  const [renameWsDraft, setRenameWsDraft] = useState('');
 
   const handleCreateWs = (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,6 +59,13 @@ export const Header: React.FC<HeaderProps> = ({
     onAddWorkspace(newWsName.trim());
     setNewWsName('');
     setAddingWs(false);
+  };
+
+  const commitWorkspaceRename = (wsId: string) => {
+    if (onRenameWorkspace && renameWsDraft.trim()) {
+      onRenameWorkspace(wsId, renameWsDraft.trim());
+    }
+    setRenamingWsId(null);
   };
 
   return (
@@ -82,21 +93,48 @@ export const Header: React.FC<HeaderProps> = ({
           <nav className="flex items-center gap-1 overflow-x-auto max-w-full">
             {workspaces.map((ws) => {
               const active = ws.id === activeWorkspaceId;
+              const isRenaming = renamingWsId === ws.id;
               return (
                 <div key={ws.id} className="group flex items-center">
-                  <button
-                    type="button"
-                    onClick={() => onSelectWorkspace(ws.id)}
-                    className="text-xs px-2.5 py-1.5 rounded-lg transition cursor-pointer whitespace-nowrap font-medium"
-                    style={{
-                      background: active ? 'var(--dy-surface)' : 'transparent',
-                      color: active ? 'var(--dy-accent)' : 'var(--dy-muted)',
-                      border: active ? '1px solid var(--dy-border)' : '1px solid transparent',
-                    }}
-                  >
-                    {ws.name}
-                  </button>
-                  {active && workspaces.length > 1 && (
+                  {isRenaming ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        commitWorkspaceRename(ws.id);
+                      }}
+                    >
+                      <input
+                        autoFocus
+                        value={renameWsDraft}
+                        onChange={(e) => setRenameWsDraft(e.target.value)}
+                        onBlur={() => commitWorkspaceRename(ws.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') setRenamingWsId(null);
+                        }}
+                        className="dy-input text-xs px-2 py-1 w-28"
+                      />
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onSelectWorkspace(ws.id)}
+                      onDoubleClick={() => {
+                        if (!onRenameWorkspace) return;
+                        setRenamingWsId(ws.id);
+                        setRenameWsDraft(ws.name);
+                      }}
+                      title={active ? 'Double-click to rename workspace' : ws.name}
+                      className="text-xs px-2.5 py-1.5 rounded-lg transition cursor-pointer whitespace-nowrap font-medium"
+                      style={{
+                        background: active ? 'var(--dy-surface)' : 'transparent',
+                        color: active ? 'var(--dy-accent)' : 'var(--dy-muted)',
+                        border: active ? '1px solid var(--dy-border)' : '1px solid transparent',
+                      }}
+                    >
+                      {ws.name}
+                    </button>
+                  )}
+                  {active && !isRenaming && workspaces.length > 1 && (
                     <button
                       type="button"
                       title="Delete workspace"

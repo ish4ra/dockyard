@@ -77,6 +77,7 @@ export const App: React.FC = () => {
           activeWorkspaceId={activeWorkspace?.id || ''}
           onSelectWorkspace={store.setActiveWorkspaceId}
           onAddWorkspace={store.addWorkspace}
+          onRenameWorkspace={store.renameWorkspace}
           onDeleteWorkspace={store.deleteWorkspace}
           settings={store.settings}
           onSwitchMode={(layoutMode) => store.patchSettings({ layoutMode })}
@@ -96,7 +97,7 @@ export const App: React.FC = () => {
           onOpenSettings={() => setSettingsOpen(true)}
         />
 
-        {/* Toast Notification */}
+        {/* Toast Notification with Optional 1-Click Undo */}
         {store.toast && (
           <div className="fixed bottom-5 right-5 z-50 max-w-sm">
             <div
@@ -108,13 +109,32 @@ export const App: React.FC = () => {
               }}
             >
               <span>{store.toast}</span>
-              <button
-                type="button"
-                onClick={store.clearToast}
-                className="opacity-65 hover:opacity-100 cursor-pointer"
-              >
-                ✕
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {store.toastAction && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const fn = store.toastAction?.onAction;
+                      store.clearToast();
+                      void fn?.();
+                    }}
+                    className="px-2 py-0.5 rounded-md font-semibold cursor-pointer transition hover:opacity-90"
+                    style={{
+                      background: 'var(--dy-accent)',
+                      color: 'var(--dy-accent-text)',
+                    }}
+                  >
+                    {store.toastAction.label}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={store.clearToast}
+                  className="opacity-65 hover:opacity-100 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -134,7 +154,10 @@ export const App: React.FC = () => {
               onUpdateCollection={store.updateCollection}
               onDeleteCollection={store.deleteCollection}
               onAddBookmark={store.addBookmarkToCollection}
+              onUpdateBookmark={store.updateBookmark}
               onRemoveBookmark={store.removeBookmark}
+              onMoveBookmark={store.moveBookmark}
+              onReorderCollection={store.reorderCollections}
               onSortItems={store.sortCollectionItems}
               onAddWidget={store.addWidget}
               onUpdateWidget={store.updateWidget}
@@ -158,7 +181,10 @@ export const App: React.FC = () => {
               onUpdateCollection={store.updateCollection}
               onDeleteCollection={store.deleteCollection}
               onAddBookmark={store.addBookmarkToCollection}
+              onUpdateBookmark={store.updateBookmark}
               onRemoveBookmark={store.removeBookmark}
+              onMoveBookmark={store.moveBookmark}
+              onReorderCollection={store.reorderCollections}
               onSortItems={store.sortCollectionItems}
               onOpenSaveSession={(tabIds) => {
                 setSaveSelectedTabIds(tabIds);
