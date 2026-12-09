@@ -14,7 +14,6 @@ Use this copy-ready reference when submitting **Dockyard** to the **Chrome Web S
 - **Homepage URL:** `https://github.com/ish4ra/dockyard`
 - **Support URL:** `https://github.com/ish4ra/dockyard/issues`
 - **Privacy Policy URL:** `https://github.com/ish4ra/dockyard/blob/main/docs/store/PRIVACY_POLICY.md`
-- **Companion PWA URL:** `https://ish4ra.github.io/dockyard/`
 
 ### Short Summary (132 chars max — Chrome Web Store & AMO)
 > Free, local-first Startpage, Bookmark & Session Manager with Dual Mode (Start.me + Toby), Lazy Restore & encrypted BYOS sync.

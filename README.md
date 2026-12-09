@@ -10,12 +10,12 @@
 </p>
 
 <p>
-  <a href="#05--install-migrate--build"><img src="https://img.shields.io/badge/Chrome-MV3-38BDF8?style=flat-square&logo=googlechrome&logoColor=white" alt="Chrome MV3" /></a> <a href="#05--install-migrate--build"><img src="https://img.shields.io/badge/Firefox-MV3-2DD4BF?style=flat-square&logo=firefoxbrowser&logoColor=white" alt="Firefox MV3" /></a> <a href="#02--zero-server-sync--companion-pwa"><img src="https://img.shields.io/badge/Sync-Gist%20%7C%20WebDAV%20%7C%20GDrive-0E1629?style=flat-square&labelColor=070C17" alt="Sync Providers" /></a> <a href="https://ish4ra.github.io/dockyard/"><img src="https://img.shields.io/badge/Companion-Web_PWA-0E1629?style=flat-square&labelColor=070C17&color=38BDF8" alt="Companion Web PWA" /></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-34D399?style=flat-square" alt="MIT License" /></a>
+  <a href="#05--install-migrate--build"><img src="https://img.shields.io/badge/Chrome-MV3-38BDF8?style=flat-square&logo=googlechrome&logoColor=white" alt="Chrome MV3" /></a> <a href="#05--install-migrate--build"><img src="https://img.shields.io/badge/Firefox-MV3-2DD4BF?style=flat-square&logo=firefoxbrowser&logoColor=white" alt="Firefox MV3" /></a> <a href="#02--zero-server-cross-device-sync"><img src="https://img.shields.io/badge/Sync-Gist%20%7C%20WebDAV%20%7C%20GDrive-0E1629?style=flat-square&labelColor=070C17" alt="Sync Providers" /></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-34D399?style=flat-square" alt="MIT License" /></a>
 </p>
 
 <p>
   <a href="#01--one-deck-two-ways-to-work">Workspace</a> &nbsp;·&nbsp;
-  <a href="#02--zero-server-sync--companion-pwa">Encrypted Sync</a> &nbsp;·&nbsp;
+  <a href="#02--zero-server-cross-device-sync">Encrypted Sync</a> &nbsp;·&nbsp;
   <a href="#03--five-sculpted-themes--four-ui-styles">Themes &amp; Palette</a> &nbsp;·&nbsp;
   <a href="#04--why-switch-to-dockyard">Comparison</a> &nbsp;·&nbsp;
   <a href="#05--install-migrate--build">Install &amp; Dev</a>
@@ -54,15 +54,15 @@
 
 <br />
 
-## `02` · Zero-Server Sync &amp; Companion PWA
+## `02` · Zero-Server Cross-Device Sync
 
 <div align="center">
-  <img src="assets/readme/sync-overview.webp" alt="Dockyard Zero-Server Encrypted Sync and Companion Mobile PWA" width="100%" />
+  <img src="assets/readme/sync-overview.webp" alt="Dockyard Zero-Server Encrypted Cross-Device Sync" width="100%" />
 </div>
 
 <br />
 
-Dockyard runs **100% locally by default** with zero proprietary servers. When you want cross-browser sync across **Chrome, Brave, Edge, Arc, Brizo, Firefox, and Mobile**, bring your own free storage with client-side **AES-GCM-256 (`PBKDF2-SHA256`)** encryption.
+Dockyard runs **100% locally by default** with zero proprietary servers and zero hosted websites required. When you want cross-browser sync across **Chrome, Brave, Edge, Arc, Brizo, and Firefox** (desktop or extension-capable mobile browsers), bring your own free storage with client-side **AES-GCM-256 (`PBKDF2-SHA256`)** encryption.
 
 <table>
   <tr>
@@ -75,13 +75,13 @@ Dockyard runs **100% locally by default** with zero proprietary servers. When yo
     <td width="33%" valign="top">
       <h4>1-Click <code>DY1:</code> Pairing &amp; 3-Way Merge</h4>
       <p>
-        Encrypt your sync config with a 6-digit PIN to generate a compact <code>DY1:</code> key + scannable QR code. Tombstone-aware 3-way merging keeps edits and deletions clean across devices.
+        Encrypt your sync config with a 6-digit PIN to generate a compact <code>DY1:</code> key + scannable QR code. Tombstone-aware 3-way merging keeps edits, moves, and deletions clean across devices.
       </p>
     </td>
     <td width="34%" valign="top">
-      <h4>Companion Mobile Web PWA</h4>
+      <h4>Cross-Browser Live Tabs</h4>
       <p>
-        Open <a href="https://ish4ra.github.io/dockyard/"><code>companion/</code></a> on Android, iOS, or any browser to decrypt your vault locally via <code>DY1:</code> + PIN, drop offline <code>.dockyard.json</code> backups, or try the built-in Live Demo.
+        See and open live tabs from your other synced browsers directly inside the <strong>Toby Devices sidebar</strong> or <code>Ctrl/Cmd + K</code> search — plus RAM-only encrypted background auto-sync.
       </p>
     </td>
   </tr>
@@ -132,7 +132,7 @@ Switch between **5 Dark + Light themes** and **4 structural UI styles** (`S1 Gla
 | **Lazy / Discarded Session Restore** | ✅ Low-RAM | ❌ | ❌ | ✅ |
 | **Native Tab Groups (Chrome + Firefox)** | ✅ Chrome 89+ &amp; FF 139+ | ❌ | ⚠️ Partial | ⚠️ Chrome-only |
 | **Zero-Server Sync + AES-GCM-256** | ✅ Gist · WebDAV · GDrive | Proprietary | Proprietary | Google Drive only |
-| **Other Devices Tabs + Mobile Web PWA** | ✅ Chrome ↔ Firefox ↔ PWA | ❌ | ❌ | ❌ |
+| **Other Devices Live Open Tabs** | ✅ Chrome ↔ Firefox | ❌ | ❌ | ❌ |
 
 <br />
 
@@ -188,23 +188,20 @@ Built with **WXT** (Chrome + Firefox MV3), **React 19**, **TypeScript**, **Tailw
 pnpm install              # Install dependencies
 pnpm dev                  # Chrome MV3 HMR dev server
 pnpm dev:firefox          # Firefox MV3 HMR dev server
-pnpm dev:companion        # Companion Web PWA dev server
 pnpm typecheck && pnpm test
 pnpm zip:all              # Package Chrome, Firefox & AMO sources zips
-pnpm build:companion      # Build static Companion PWA (.output/companion)
 ```
 
 ```text
 dockyard/
 ├── assets/
-│   ├── brand/            # Approved Bookmark-Mooring D logo, backups & SHA-256 MANIFEST.json
-│   └── readme/           # 3D Midnight Harbor hero, dual-mode, sync & theme showcase visuals
-├── companion/            # Zero-server Read-Only Companion Web Viewer (Installable PWA)
+│   ├── brand/            # Approved Bookmark-Mooring D logo, theme icons & SHA-256 MANIFEST.json
+│   └── readme/           # Midnight Harbor hero, real UI screenshots, sync & themes gallery
 ├── docs/store/           # Chrome Web Store & Mozilla AMO Privacy Policy & submission kit
 ├── src/
 │   ├── entrypoints/      # WXT MV3 entrypoints (background, newtab, dashboard, popup)
 │   ├── components/       # StartpageView, TobyView, SessionsDrawer, CommandPalette, SettingsModal
-│   ├── lib/              # IndexedDB, browser API, sessions, import/export, themes & sync engine
+│   ├── lib/              # IndexedDB, browser API, sessions, DnD, import/export, themes & sync engine
 │   └── types/            # Unified TypeScript schema
 └── wxt.config.ts
 ```
