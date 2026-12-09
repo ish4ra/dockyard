@@ -120,6 +120,52 @@ const PomodoroCard: React.FC<{ widget: UtilityWidget; onDelete: () => void }> = 
   );
 };
 
+const NotesCard: React.FC<{
+  widget: UtilityWidget;
+  onSave: (content: string) => void;
+  onDelete: () => void;
+}> = ({ widget, onSave, onDelete }) => {
+  const [draft, setDraft] = useState(widget.content || '');
+
+  useEffect(() => {
+    setDraft(widget.content || '');
+  }, [widget.content]);
+
+  return (
+    <div className="dy-card space-y-2">
+      <div
+        className="flex items-center justify-between pb-2 border-b"
+        style={{ borderColor: 'var(--dy-border)' }}
+      >
+        <div className="flex items-center gap-2">
+          <StickyNote className="w-3.5 h-3.5" style={{ color: 'var(--dy-accent-2)' }} />
+          <span className="text-xs font-semibold">{widget.title}</span>
+        </div>
+        <button
+          type="button"
+          onClick={onDelete}
+          className="opacity-60 hover:opacity-100 cursor-pointer"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+      <textarea
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          if (draft !== (widget.content || '')) {
+            onSave(draft);
+          }
+        }}
+        rows={5}
+        placeholder="Write quick notes, commands, or checklists..."
+        className="w-full bg-transparent text-xs outline-none resize-y leading-relaxed"
+        style={{ color: 'var(--dy-text)' }}
+      />
+    </div>
+  );
+};
+
 export const StartpageView: React.FC<StartpageViewProps> = ({
   workspace,
   collections,
@@ -459,32 +505,12 @@ export const StartpageView: React.FC<StartpageViewProps> = ({
 
             // Notes widget
             return (
-              <div key={wg.id} className="dy-card space-y-2">
-                <div
-                  className="flex items-center justify-between pb-2 border-b"
-                  style={{ borderColor: 'var(--dy-border)' }}
-                >
-                  <div className="flex items-center gap-2">
-                    <StickyNote className="w-3.5 h-3.5" style={{ color: 'var(--dy-accent-2)' }} />
-                    <span className="text-xs font-semibold">{wg.title}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteWidget(wg.id)}
-                    className="opacity-60 hover:opacity-100 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <textarea
-                  defaultValue={wg.content || ''}
-                  onBlur={(e) => onUpdateWidget(wg.id, { content: e.target.value })}
-                  rows={5}
-                  placeholder="Write quick notes, commands, or checklists..."
-                  className="w-full bg-transparent text-xs outline-none resize-y leading-relaxed"
-                  style={{ color: 'var(--dy-text)' }}
-                />
-              </div>
+              <NotesCard
+                key={wg.id}
+                widget={wg}
+                onSave={(content) => onUpdateWidget(wg.id, { content })}
+                onDelete={() => onDeleteWidget(wg.id)}
+              />
             );
           })}
 

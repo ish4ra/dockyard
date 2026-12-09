@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useDockyardStore } from '@/store/useDockyardStore';
+import { sanitizeWallpaperUrl } from '@/lib/browser-api';
 import { restoreSessionById } from '@/lib/sessions';
 import { Header } from '@/components/Header';
 import { StartpageView } from '@/components/StartpageView';
@@ -47,6 +48,7 @@ export const App: React.FC = () => {
     (c) => c.workspaceId === activeWorkspace?.id,
   );
   const activeWidgets = store.widgets.filter((w) => w.workspaceId === activeWorkspace?.id);
+  const safeWallpaper = sanitizeWallpaperUrl(store.settings.wallpaperUrl);
 
   const handleRestoreSession = async (sessionId: string) => {
     const count = await restoreSessionById(sessionId, {
@@ -61,11 +63,11 @@ export const App: React.FC = () => {
   return (
     <div className="min-h-screen dy-app-bg relative overflow-x-hidden">
       {/* Optional User Wallpaper Layer */}
-      {store.settings.wallpaperUrl && (
+      {safeWallpaper && (
         <div
           className="fixed inset-0 pointer-events-none bg-cover bg-center z-0"
           style={{
-            backgroundImage: `url("${store.settings.wallpaperUrl}")`,
+            backgroundImage: `url("${safeWallpaper}")`,
             opacity: store.settings.wallpaperOpacity,
           }}
         />

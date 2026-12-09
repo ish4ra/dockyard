@@ -13,10 +13,10 @@ import {
 } from 'lucide-react';
 import {
   closeBrowserTabs,
+  createTabSmart,
   focusBrowserTab,
   getFaviconUrl,
   getHostname,
-  openUrlsBatch,
 } from '@/lib/browser-api';
 import { buildSavedSession, saveSessionValidated } from '@/lib/sessions';
 import { STYLES } from '@/lib/themes';
@@ -408,6 +408,8 @@ export const TobyView: React.FC<TobyViewProps> = ({
                               tags: ['other-device', dev.browser],
                             });
                             if (built) {
+                              built.originDeviceName = dev.deviceName;
+                              built.originBrowser = dev.browser;
                               await saveSessionValidated(built);
                               await onReload();
                               onNotify(`Saved ${dev.deviceName}'s tabs into Session Vault`);
@@ -425,7 +427,9 @@ export const TobyView: React.FC<TobyViewProps> = ({
                           <button
                             key={`${dev.deviceId}_${idx}`}
                             type="button"
-                            onClick={() => openUrlsBatch([{ url: tab.url, title: tab.title }], { lazy: false })}
+                            onClick={() =>
+                              createTabSmart({ url: tab.url, title: tab.title, active: true, lazy: false })
+                            }
                             className="w-full dy-surface p-2 flex items-center gap-2 text-left hover:border-[var(--dy-accent)] transition cursor-pointer"
                           >
                             {fav && (

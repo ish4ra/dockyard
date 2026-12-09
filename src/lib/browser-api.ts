@@ -19,18 +19,14 @@ export function isRestorableUrl(url?: string): boolean {
   if (!url) return false;
   const trimmed = url.trim();
   if (!trimmed) return false;
-  // Filter internal extension newtab or blank pages
-  if (
-    trimmed.startsWith('chrome://newtab') ||
-    trimmed.startsWith('about:newtab') ||
-    trimmed.startsWith('about:blank') ||
-    trimmed.startsWith('edge://newtab') ||
-    trimmed.startsWith('chrome-extension://') ||
-    trimmed.startsWith('moz-extension://')
-  ) {
+  try {
+    const parsed = new URL(trimmed);
+    // Only allow safe navigable web schemes; blocks javascript:, data:, about:, chrome://,
+    // edge://, file://, chrome-extension://, moz-extension://, and view-source: URLs
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
     return false;
   }
-  return true;
 }
 
 export function getHostname(url: string): string {
@@ -42,7 +38,12 @@ export function getHostname(url: string): string {
 }
 
 export function getFaviconUrl(url: string, cachedFavicon?: string): string {
-  if (cachedFavicon && (cachedFavicon.startsWith('http') || cachedFavicon.startsWith('data:'))) {
+  if (
+    cachedFavicon &&
+    (cachedFavicon.startsWith('https://') ||
+      cachedFavicon.startsWith('http://') ||
+      cachedFavicon.startsWith('data:image/'))
+  ) {
     return cachedFavicon;
   }
   try {
@@ -59,8 +60,32 @@ export function getFaviconUrl(url: string, cachedFavicon?: string): string {
 export function normalizeUrl(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
-  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) return trimmed;
-  return `https://${trimmed}`;
+  const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return '';
+    }
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
+export function sanitizeWallpaperUrl(raw?: string): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('data:image/')) {
+    return trimmed.replace(/["\\\r\n]/g, '');
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return parsed.toString().replace(/["\\\r\n]/g, '');
+  } catch {
+    return '';
+  }
 }
 
 export async function getLiveOpenWindows(includeInternal = false): Promise<LiveOpenWindow[]> {
@@ -282,16 +307,21 @@ export async function restoreSavedWindows(
 
     if (options.target === 'new-windows' && api.windows?.create) {
       const first = validTabs[0];
-      const createdWin = await api.windows.create({
-        url: first.url,
-        focused: wIdx === 0,
-      });
-      targetWindowId = createdWin?.id;
-      firstCreatedTabId = createdWin?.tabs?.[0]?.id;
-      if (firstCreatedTabId && first.pinned) {
-        await api.tabs.update(firstCreatedTabId, { pinned: true }).catch(() => {});
+      try {
+        const createdWin = await api.windows.create({
+          url: first.url,
+          focused: wIdx === 0,
+        });
+        targetWindowId = createdWin?.id;
+        firstCreatedTabId = createdWin?.tabs?.[0]?.id;
+        if (firstCreatedTabId && first.pinned) {
+          await api.tabs.update(firstCreatedTabId, { pinned: true }).catch(() => {});
+        }
+        restoredCount++;
+      } catch {
+        // Skip window if browser refuses to create it
+        continue;
       }
-      restoredCount++;
     } else if (api.windows?.getCurrent) {
       const cur = await api.windows.getCurrent();
       targetWindowId = cur?.id;
@@ -300,27 +330,36 @@ export async function restoreSavedWindows(
     const groupTabIds = new Map<number, number[]>();
     const startIdx = options.target === 'new-windows' ? 1 : 0;
 
-    if (options.target === 'new-windows' && firstCreatedTabId && validTabs[0].groupId !== undefined) {
+    if (
+      options.target === 'new-windows' &&
+      firstCreatedTabId &&
+      validTabs[0].groupId !== undefined &&
+      !validTabs[0].pinned
+    ) {
       groupTabIds.set(validTabs[0].groupId, [firstCreatedTabId]);
     }
 
     for (let i = startIdx; i < validTabs.length; i++) {
       const tab = validTabs[i];
-      const tabId = await createTabSmart({
-        url: tab.url,
-        title: tab.title,
-        windowId: targetWindowId,
-        pinned: tab.pinned,
-        active: false,
-        lazy: options.lazy,
-      });
-      if (tabId !== undefined) {
-        restoredCount++;
-        if (tab.groupId !== undefined && !tab.pinned) {
-          const list = groupTabIds.get(tab.groupId) ?? [];
-          list.push(tabId);
-          groupTabIds.set(tab.groupId, list);
+      try {
+        const tabId = await createTabSmart({
+          url: tab.url,
+          title: tab.title,
+          windowId: targetWindowId,
+          pinned: tab.pinned,
+          active: false,
+          lazy: options.lazy,
+        });
+        if (tabId !== undefined) {
+          restoredCount++;
+          if (tab.groupId !== undefined && !tab.pinned) {
+            const list = groupTabIds.get(tab.groupId) ?? [];
+            list.push(tabId);
+            groupTabIds.set(tab.groupId, list);
+          }
         }
+      } catch {
+        // Continue restoring remaining tabs if one URL fails
       }
     }
 
@@ -412,15 +451,50 @@ export async function closeBrowserTabs(
   }
 }
 
-export async function requestOriginHostPermission(urlStr: string): Promise<boolean> {
+export async function requestOriginHostPermission(
+  urlStr: string,
+  interactive = true,
+): Promise<boolean> {
+  return requestOriginsHostPermissions([urlStr], interactive);
+}
+
+export async function requestOriginsHostPermissions(
+  urls: string[],
+  interactive = true,
+): Promise<boolean> {
   const api = getBrowserApi();
-  if (!api?.permissions?.request) return true;
+  if (!api?.permissions?.contains) return true;
   try {
-    const u = new URL(urlStr);
-    const originPattern = `${u.protocol}//${u.host}/*`;
-    const already = await api.permissions.contains({ origins: [originPattern] });
+    const origins = Array.from(
+      new Set(
+        urls.map((raw) => {
+          const u = new URL(raw);
+          return `${u.protocol}//${u.host}/*`;
+        }),
+      ),
+    );
+    if (origins.length === 0) return false;
+    const already = await api.permissions.contains({ origins });
     if (already) return true;
-    return await api.permissions.request({ origins: [originPattern] });
+    if (!interactive || !api.permissions.request) return false;
+    return await api.permissions.request({ origins });
+  } catch {
+    return false;
+  }
+}
+
+export async function requestOptionalApiPermission(
+  permission: 'identity' | 'bookmarks',
+  interactive = true,
+): Promise<boolean> {
+  const api = getBrowserApi();
+  if (!api?.permissions?.contains) return true;
+  try {
+    const already = await api.permissions.contains({ permissions: [permission] });
+    if (already) return true;
+    if (!interactive || !api.permissions.request) return false;
+    const granted = await api.permissions.request({ permissions: [permission] });
+    return Boolean(granted);
   } catch {
     return false;
   }

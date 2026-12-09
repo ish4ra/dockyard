@@ -301,4 +301,94 @@ describe('Dockyard Core Engine', () => {
     expect(orderedCols[0].id).toBe(colB.id);
     expect(orderedCols[1].id).toBe(colA.id);
   });
+
+  it('rejects unsafe or browser-internal URL schemes in isRestorableUrl, normalizeUrl, and sanitizeWallpaperUrl', async () => {
+    const { isRestorableUrl, normalizeUrl, sanitizeWallpaperUrl } = await import('@/lib/browser-api');
+
+    expect(isRestorableUrl('https://github.com/ish4ra/dockyard')).toBe(true);
+    expect(isRestorableUrl('http://localhost:8080/dav')).toBe(true);
+    expect(isRestorableUrl('javascript:alert(1)')).toBe(false);
+    expect(isRestorableUrl('data:text/html,<script>alert(1)</script>')).toBe(false);
+    expect(isRestorableUrl('chrome://extensions')).toBe(false);
+    expect(isRestorableUrl('about:config')).toBe(false);
+    expect(isRestorableUrl('file:///etc/passwd')).toBe(false);
+    expect(isRestorableUrl('moz-extension://abc/newtab.html')).toBe(false);
+
+    expect(normalizeUrl('github.com/ish4ra')).toBe('https://github.com/ish4ra');
+    expect(normalizeUrl('javascript:alert(1)')).toBe('');
+    expect(normalizeUrl('vbscript:msgbox(1)')).toBe('');
+    expect(normalizeUrl('data:text/html,hi')).toBe('');
+
+    expect(sanitizeWallpaperUrl('https://images.example.com/bg.webp')).toBe('https://images.example.com/bg.webp');
+    expect(sanitizeWallpaperUrl('data:image/png;base64,iVBOR')).toBe('data:image/png;base64,iVBOR');
+    expect(sanitizeWallpaperUrl('javascript:alert(1)')).toBe('');
+  });
+
+  it('preserves drag-and-drop bookmark ordering during cross-device 3-way merge and uses package version in exports', async () => {
+    const { mergeDockyardSnapshots } = await import('@/lib/sync/merge');
+    const { APP_VERSION } = await import('@/lib/version');
+    const t0 = 1_700_000_000_000;
+    const t1 = t0 + 5_000;
+    const t2 = t0 + 10_000;
+
+    // Local reordered b2 before b1 at t2 (newer than remote t1)
+    const { merged } = mergeDockyardSnapshots(
+      {
+        workspaces: [{ id: 'ws1', name: 'Home', icon: 'Compass', order: 0, columns: 3, createdAt: t0, updatedAt: t0 }],
+        collections: [
+          {
+            id: 'c1',
+            workspaceId: 'ws1',
+            title: 'Links',
+            color: '#38BDF8',
+            order: 0,
+            displayLayout: 'list',
+            iconSize: 'sm',
+            tags: [],
+            createdAt: t0,
+            updatedAt: t2,
+            items: [
+              { id: 'b2', title: 'Second Created', url: 'https://two.test', tags: [], createdAt: t1, updatedAt: t2 },
+              { id: 'b1', title: 'First Created', url: 'https://one.test', tags: [], createdAt: t0, updatedAt: t0 },
+            ],
+          },
+        ],
+        widgets: [],
+        sessions: [],
+        devices: [],
+      },
+      {
+        workspaces: [{ id: 'ws1', name: 'Home', icon: 'Compass', order: 0, columns: 3, createdAt: t0, updatedAt: t0 }],
+        collections: [
+          {
+            id: 'c1',
+            workspaceId: 'ws1',
+            title: 'Links',
+            color: '#38BDF8',
+            order: 0,
+            displayLayout: 'list',
+            iconSize: 'sm',
+            tags: [],
+            createdAt: t0,
+            updatedAt: t1,
+            items: [
+              { id: 'b1', title: 'First Created', url: 'https://one.test', tags: [], createdAt: t0, updatedAt: t0 },
+              { id: 'b2', title: 'Second Created', url: 'https://two.test', tags: [], createdAt: t1, updatedAt: t1 },
+              { id: 'b3', title: 'Remote Added', url: 'https://three.test', tags: [], createdAt: t1, updatedAt: t1 },
+            ],
+          },
+        ],
+        widgets: [],
+        sessions: [],
+        devices: [],
+      },
+    );
+
+    const col = merged.collections.find((c) => c.id === 'c1')!;
+    expect(col.items.map((i) => i.id)).toEqual(['b2', 'b1', 'b3']);
+
+    const fullBackup = JSON.parse(await exportFullBackupToJson(testDb));
+    expect(fullBackup.appVersion).toBe(APP_VERSION);
+    expect(APP_VERSION).toBe('0.3.0');
+  });
 });

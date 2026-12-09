@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -54,6 +54,15 @@ export const SessionsDrawer: React.FC<SessionsDrawerProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -134,8 +143,12 @@ export const SessionsDrawer: React.FC<SessionsDrawerProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/55 backdrop-blur-xs">
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/55 backdrop-blur-xs"
+      onClick={onClose}
+    >
       <div
+        onClick={(e) => e.stopPropagation()}
         className="w-full max-w-2xl h-full flex flex-col border-l shadow-2xl"
         style={{ background: 'var(--dy-bg)', borderColor: 'var(--dy-border)' }}
       >

@@ -1,5 +1,10 @@
 import { ensureSeedData, getSettings, db, createId } from '@/lib/db';
-import { getBrowserApi, isRestorableUrl, openDockyardDashboardTab } from '@/lib/browser-api';
+import {
+  getBrowserApi,
+  getHostname,
+  isRestorableUrl,
+  openDockyardDashboardTab,
+} from '@/lib/browser-api';
 import { captureAndSaveSession, runAutoSaveSnapshot } from '@/lib/sessions';
 import { captureCurrentDeviceHeartbeat, syncNowBiDirectional } from '@/lib/sync/manager';
 import { getSessionPassphrase } from '@/lib/sync/session-key';
@@ -82,7 +87,7 @@ export default defineBackground(() => {
       settings.sync.autoSyncOnSave &&
       (!settings.sync.encryptPayload || Boolean(sessionPass))
     ) {
-      await syncNowBiDirectional(sessionPass).catch(() => {});
+      await syncNowBiDirectional(sessionPass, db, { interactive: false }).catch(() => {});
     }
   });
 
@@ -97,7 +102,7 @@ export default defineBackground(() => {
         settings.sync.activeProvider !== 'none' &&
         (!settings.sync.encryptPayload || Boolean(sessionPass))
       ) {
-        await syncNowBiDirectional(sessionPass).catch(() => {});
+        await syncNowBiDirectional(sessionPass, db, { interactive: false }).catch(() => {});
         api.runtime?.sendMessage?.({ type: 'DOCKYARD_DATA_UPDATED' }).catch?.(() => {});
       }
     }
@@ -117,12 +122,18 @@ export default defineBackground(() => {
       return;
     }
 
-    const url = info.linkUrl || info.pageUrl || tab?.url;
+    const isLinkSave = info.menuItemId === 'dockyard-save-link' && Boolean(info.linkUrl);
+    const url = isLinkSave ? info.linkUrl : info.pageUrl || tab?.url;
     if (!url || !isRestorableUrl(url)) return;
     await ensureSeedData();
     const cols = (await db.collections.orderBy('order').toArray()).filter((c) => !c.deletedAt);
     const target = cols[0];
     if (!target) return;
+
+    const linkText = (info as { linkText?: string }).linkText?.trim();
+    const title = isLinkSave
+      ? info.selectionText?.trim() || linkText || getHostname(url)
+      : info.selectionText?.trim() || tab?.title || getHostname(url);
 
     await db.collections.put({
       ...target,
@@ -130,9 +141,9 @@ export default defineBackground(() => {
         ...target.items,
         {
           id: createId('bm'),
-          title: info.selectionText?.trim() || tab?.title || url,
+          title,
           url,
-          favicon: tab?.favIconUrl,
+          favicon: isLinkSave ? undefined : tab?.favIconUrl,
           tags: ['context-menu'],
           createdAt: Date.now(),
           updatedAt: Date.now(),

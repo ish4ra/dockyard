@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   ChevronDown,
@@ -84,6 +84,7 @@ export const BookmarkCollectionCard: React.FC<BookmarkCollectionCardProps> = ({
   onNotify,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
@@ -103,6 +104,28 @@ export const BookmarkCollectionCard: React.FC<BookmarkCollectionCardProps> = ({
   // Drag state
   const [dragOver, setDragOver] = useState<'none' | 'tab-or-bm' | 'collection'>('none');
   const [dragOverBmId, setDragOverBmId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setColTitleDraft(collection.title);
+  }, [collection.title]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
 
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -383,7 +406,7 @@ export const BookmarkCollectionCard: React.FC<BookmarkCollectionCardProps> = ({
           >
             <Plus className="w-3.5 h-3.5" />
           </button>
-          <div className="relative">
+          <div className="relative" ref={menuRef}>
             <button
               type="button"
               onClick={() => setMenuOpen((v) => !v)}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Anchor, X } from 'lucide-react';
 import { captureAndSaveSession, formatDefaultSessionName } from '@/lib/sessions';
 
@@ -26,6 +26,20 @@ export const SaveSessionModal: React.FC<SaveSessionModalProps> = ({
   const [excludePinned, setExcludePinned] = useState(defaultExcludePinned);
   const [tagsStr, setTagsStr] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setName(formatDefaultSessionName('manual'));
+    setScope(selectedTabIds && selectedTabIds.length > 0 ? 'selected' : 'current');
+    setCloseAfterSave(false);
+    setExcludePinned(defaultExcludePinned);
+    setTagsStr('');
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, selectedTabIds, defaultExcludePinned, onClose]);
 
   if (!open) return null;
 
@@ -62,9 +76,13 @@ export const SaveSessionModal: React.FC<SaveSessionModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+      onClick={onClose}
+    >
       <form
         onSubmit={handleSubmit}
+        onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md rounded-2xl border p-5 space-y-4 shadow-2xl"
         style={{ background: 'var(--dy-card-solid)', borderColor: 'var(--dy-border)' }}
       >
