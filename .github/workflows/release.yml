@@ -37,10 +37,8 @@ jobs:
           pnpm typecheck
           pnpm test
 
-      - name: Build Extension Zips & Companion PWA
-        run: |
-          pnpm zip:all
-          pnpm build:companion
+      - name: Build & Package Extension Zips
+        run: pnpm zip:all
 
       - name: Generate SHA256SUMS
         working-directory: .output

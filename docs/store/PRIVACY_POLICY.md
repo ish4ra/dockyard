@@ -45,23 +45,14 @@ Dockyard requests only the minimum permissions needed for its core features:
 
 ---
 
-## 4. Companion Read-Only Web Viewer (PWA)
-
-The optional Dockyard Companion Web Viewer (`https://ish4ra.github.io/dockyard/`) runs entirely client-side as a static web application:
-
-- `DY1:` Sync Keys, PINs, encryption passphrases, and offline `.dockyard.json` backups are processed locally in browser memory via Web Crypto API.
-- PINs and plaintext sync tokens are never persisted to `localStorage`. If you opt into *"Remember encrypted `DY1:` string"*, only the already-encrypted `DY1:` string is saved locally.
-
----
-
-## 5. Data Deletion & Portability
+## 4. Data Deletion & Portability
 
 - **Export anytime:** Export your full workspace (`.dockyard.json`, with sync credentials automatically stripped), individual sessions (`.dockyard-session.json` / `.md`), or universal Netscape Bookmarks HTML.
 - **Delete anytime:** Uninstalling the extension removes all local IndexedDB and extension storage. If you enabled a BYOS sync provider, you can delete the private Gist, WebDAV file, or Google Drive AppData file directly in your own account.
 
 ---
 
-## 6. Contact & Source Transparency
+## 5. Contact & Source Transparency
 
 Dockyard is 100% open source and auditable at:  
 [https://github.com/ish4ra/dockyard](https://github.com/ish4ra/dockyard)
