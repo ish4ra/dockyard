@@ -8,7 +8,12 @@ function joinWebDavUrl(baseUrl: string, remotePath: string): string {
 
 function buildAuthHeader(username: string, password: string): Record<string, string> {
   if (!username && !password) return {};
-  const encoded = btoa(unescape(encodeURIComponent(`${username}:${password}`)));
+  const bytes = new TextEncoder().encode(`${username}:${password}`);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  const encoded = btoa(binary);
   return { Authorization: `Basic ${encoded}` };
 }
 

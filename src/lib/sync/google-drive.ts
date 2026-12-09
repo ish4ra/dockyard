@@ -1,4 +1,4 @@
-import { getBrowserApi } from '@/lib/browser-api';
+import { getBrowserApi, requestOptionalApiPermission } from '@/lib/browser-api';
 import type { GoogleDriveSyncConfig } from '@/types/schema';
 
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
@@ -11,14 +11,22 @@ function authHeaders(token: string): Record<string, string> {
 }
 
 export async function authorizeGoogleDriveOAuth(clientId: string): Promise<string> {
+  if (!clientId.trim()) {
+    throw new Error('Enter your Google OAuth Web Client ID first.');
+  }
+
+  const granted = await requestOptionalApiPermission('identity', true);
+  if (!granted) {
+    throw new Error(
+      'Optional "identity" permission was denied. Approve permission or paste an OAuth access token.',
+    );
+  }
+
   const api = getBrowserApi();
   if (!api?.identity?.launchWebAuthFlow || !api.identity.getRedirectURL) {
     throw new Error(
-      'Browser Identity API is unavailable. Ensure optional "identity" permission is granted or paste an OAuth token.',
+      'Browser Identity API is unavailable in this browser. Paste an OAuth access token instead.',
     );
-  }
-  if (!clientId.trim()) {
-    throw new Error('Enter your Google OAuth Web Client ID first.');
   }
 
   const redirectUri = api.identity.getRedirectURL();
@@ -38,8 +46,13 @@ export async function authorizeGoogleDriveOAuth(clientId: string): Promise<strin
     throw new Error('Google sign-in was canceled.');
   }
 
-  const hash = new URL(responseUrl).hash.replace(/^#/, '');
+  const parsedResponse = new URL(responseUrl);
+  const hash = parsedResponse.hash.replace(/^#/, '');
   const params = new URLSearchParams(hash);
+  const oauthError = params.get('error') || parsedResponse.searchParams.get('error');
+  if (oauthError) {
+    throw new Error(`Google OAuth error: ${oauthError}`);
+  }
   const accessToken = params.get('access_token');
   if (!accessToken) {
     throw new Error('No access_token returned from Google OAuth.');

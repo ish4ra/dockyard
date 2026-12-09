@@ -139,28 +139,36 @@ Switch between **5 Dark + Light themes** and **4 structural UI styles** (`S1 Gla
 ## `05` · Install, Migrate &amp; Build
 
 <details open>
-<summary><strong>Chrome, Brave, Edge, Arc &amp; Brizo (Manifest V3)</strong></summary>
+<summary><strong>Chrome, Brave, Edge, Arc &amp; Brizo (GitHub Releases · Unpacked MV3)</strong></summary>
 
-1. Download `dockyard-*-chrome.zip` from [GitHub Actions artifacts](https://github.com/ish4ra/dockyard/actions/workflows/ci.yml) (or run `pnpm build:chrome`) and unzip it.
-2. Open `chrome://extensions` and enable **Developer mode**.
-3. Click **Load unpacked** and select `.output/chrome-mv3`.
+1. Download the latest `dockyard-*-chrome.zip` (and optional `SHA256SUMS.txt`) from [GitHub Releases](https://github.com/ish4ra/dockyard/releases) — or build locally with `pnpm build:chrome`.
+2. Unzip `dockyard-*-chrome.zip` into a **permanent folder** on your computer (keeping the folder in place keeps the unpacked extension loaded across restarts).
+3. Open your browser's extensions page (`chrome://extensions`, `edge://extensions`, or `brave://extensions`) and enable **Developer mode**.
+4. Click **Load unpacked** and select the extracted folder (or `.output/chrome-mv3` if built locally).
+
+> *Official listings for **Microsoft Edge Add-ons** and the **Chrome Web Store** are also being prepared using the store kit in [`docs/store/`](docs/store/STORE_LISTING.md).*
 
 </details>
 
-<details>
-<summary><strong>Firefox (Manifest V3 · Gecko 128+)</strong></summary>
+<details open>
+<summary><strong>Firefox (Signed <code>.xpi</code> / AMO &amp; Temporary Dev Load · Gecko 128+)</strong></summary>
 
-1. Download `dockyard-*-firefox.zip` from [GitHub Actions artifacts](https://github.com/ish4ra/dockyard/actions/workflows/ci.yml) (or run `pnpm build:firefox`) and unzip it.
+**Permanent Install (Recommended):**
+1. Install directly from **Mozilla Add-ons (AMO)** once the listing is live — or download the AMO-signed `.xpi` package from [GitHub Releases](https://github.com/ish4ra/dockyard/releases).
+2. To install a signed `.xpi` file manually, open `about:addons`, click the **Gear (⚙)** menu → **Install Add-on From File...**, and pick the `.xpi`.
+
+**Developer / Temporary Testing:**
+1. Download `dockyard-*-firefox.zip` from [GitHub Releases](https://github.com/ish4ra/dockyard/releases) (or run `pnpm build:firefox`) and unzip it.
 2. Open `about:debugging#/runtime/this-firefox`.
-3. Click **Load Temporary Add-on...** and select `manifest.json` inside `.output/firefox-mv3`.
+3. Click **Load Temporary Add-on...** and select `manifest.json` inside the extracted folder (or `.output/firefox-mv3`).
 
 </details>
 
 <details>
 <summary><strong>One-Click Import &amp; Migration (Start.me · Toby · TSM · Native Bookmarks)</strong></summary>
 
-Open **Settings → Backup &amp; Migrate** inside Dockyard to import or export:
-- **Native Browser Bookmarks** (`chrome.bookmarks` / `browser.bookmarks`)
+Open **Settings → Import / Export** inside Dockyard to import or export:
+- **Native Browser Bookmarks** (`bookmarks` optional permission requested only on click)
 - **Toby JSON** &amp; **Tab Session Manager (TSM) JSON**
 - **Netscape Bookmarks HTML** (Start.me / Chrome / Firefox)
 - **Dockyard Portable Sessions** (`.dockyard-session.json`), **Markdown** (`.md`), and **Full Backups** (`.dockyard.json`, credentials automatically stripped)
@@ -182,7 +190,7 @@ Open **Settings → Backup &amp; Migrate** inside Dockyard to import or export:
 <details>
 <summary><strong>Local Development &amp; Repository Structure</strong></summary>
 
-Built with **WXT** (Chrome + Firefox MV3), **React 19**, **TypeScript**, **Tailwind CSS v4**, **Dexie.js**, **Web Crypto API**, and **Vitest**.
+Built with **WXT** (Chrome + Edge + Firefox MV3), **React 19**, **TypeScript**, **Tailwind CSS v4**, **Dexie.js**, **Web Crypto API**, and **Vitest**.
 
 ```bash
 pnpm install              # Install dependencies
@@ -197,12 +205,16 @@ dockyard/
 ├── assets/
 │   ├── brand/            # Approved Bookmark-Mooring D logo, theme icons & SHA-256 MANIFEST.json
 │   └── readme/           # Midnight Harbor hero, real UI screenshots, sync & themes gallery
-├── docs/store/           # Chrome Web Store & Mozilla AMO Privacy Policy & submission kit
+├── docs/store/
+│   ├── PRIVACY_POLICY.md # Zero-tracking privacy policy & permissions breakdown
+│   ├── STORE_LISTING.md  # Firefox AMO, Edge Add-ons & Chrome Web Store submission kit
+│   └── screenshots/      # 1280×800 promotional screenshots captured from the built extension
 ├── src/
 │   ├── entrypoints/      # WXT MV3 entrypoints (background, newtab, dashboard, popup)
 │   ├── components/       # StartpageView, TobyView, SessionsDrawer, CommandPalette, SettingsModal
 │   ├── lib/              # IndexedDB, browser API, sessions, DnD, import/export, themes & sync engine
 │   └── types/            # Unified TypeScript schema
+├── CHANGELOG.md
 └── wxt.config.ts
 ```
 
@@ -212,6 +224,7 @@ dockyard/
 
 <div align="center">
   <p>
+    <a href="CHANGELOG.md">Changelog</a> &nbsp;·&nbsp;
     <a href="docs/store/PRIVACY_POLICY.md">Privacy Policy</a> &nbsp;·&nbsp;
     <a href="docs/store/STORE_LISTING.md">Store Submission Kit</a> &nbsp;·&nbsp;
     <a href="LICENSE">MIT License</a>
