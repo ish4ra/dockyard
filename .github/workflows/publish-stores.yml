@@ -1,0 +1,140 @@
+name: Publish to Extension Stores
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Target store(s) to publish'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - chrome
+          - edge
+          - firefox
+      dry_run:
+        description: 'Validate credentials without uploading or submitting'
+        required: false
+        default: false
+        type: boolean
+      firefox_channel:
+        description: 'Firefox AMO channel (listed = public AMO, unlisted = self-hosted signed .xpi)'
+        required: false
+        default: 'listed'
+        type: choice
+        options:
+          - listed
+          - unlisted
+      chrome_publish_target:
+        description: 'Chrome Web Store publish target'
+        required: false
+        default: 'default'
+        type: choice
+        options:
+          - default
+          - trustedTesters
+
+permissions:
+  contents: read
+
+jobs:
+  publish-stores:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck & Unit Tests
+        run: |
+          pnpm typecheck
+          pnpm test
+
+      - name: Build & Package Extension Zips
+        run: pnpm zip:all
+
+      - name: Submit to Chrome Web Store
+        if: inputs.target == 'all' || inputs.target == 'chrome'
+        env:
+          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+          CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
+          CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
+          CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
+        run: |
+          if [ -z "$CHROME_EXTENSION_ID" ] || [ -z "$CHROME_CLIENT_ID" ] || [ -z "$CHROME_CLIENT_SECRET" ] || [ -z "$CHROME_REFRESH_TOKEN" ]; then
+            echo "::warning::Skipping Chrome Web Store — configure CHROME_* repository secrets (see docs/store/PUBLISHING_GUIDE.md)."
+            exit 0
+          fi
+          CHROME_ZIP="$(ls .output/*-chrome.zip | head -n1)"
+          EXTRA_ARGS=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            EXTRA_ARGS="--dry-run"
+          fi
+          pnpm exec wxt submit $EXTRA_ARGS \
+            --chrome-zip "$CHROME_ZIP" \
+            --chrome-extension-id "$CHROME_EXTENSION_ID" \
+            --chrome-client-id "$CHROME_CLIENT_ID" \
+            --chrome-client-secret "$CHROME_CLIENT_SECRET" \
+            --chrome-refresh-token "$CHROME_REFRESH_TOKEN" \
+            --chrome-publish-target "${{ inputs.chrome_publish_target }}"
+
+      - name: Submit to Microsoft Edge Add-ons
+        if: inputs.target == 'all' || inputs.target == 'edge'
+        env:
+          EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+        run: |
+          if [ -z "$EDGE_PRODUCT_ID" ] || [ -z "$EDGE_CLIENT_ID" ] || [ -z "$EDGE_API_KEY" ]; then
+            echo "::warning::Skipping Microsoft Edge Add-ons — configure EDGE_* repository secrets (see docs/store/PUBLISHING_GUIDE.md)."
+            exit 0
+          fi
+          EDGE_ZIP="$(ls .output/*-chrome.zip | head -n1)"
+          EXTRA_ARGS=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            EXTRA_ARGS="--dry-run"
+          fi
+          pnpm exec wxt submit $EXTRA_ARGS \
+            --edge-zip "$EDGE_ZIP" \
+            --edge-product-id "$EDGE_PRODUCT_ID" \
+            --edge-client-id "$EDGE_CLIENT_ID" \
+            --edge-api-key "$EDGE_API_KEY"
+
+      - name: Submit to Firefox Add-ons (AMO)
+        if: inputs.target == 'all' || inputs.target == 'firefox'
+        env:
+          FIREFOX_EXTENSION_ID: ${{ secrets.FIREFOX_EXTENSION_ID }}
+          FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
+          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+        run: |
+          if [ -z "$FIREFOX_EXTENSION_ID" ] || [ -z "$FIREFOX_JWT_ISSUER" ] || [ -z "$FIREFOX_JWT_SECRET" ]; then
+            echo "::warning::Skipping Firefox AMO — configure FIREFOX_* repository secrets (see docs/store/PUBLISHING_GUIDE.md)."
+            exit 0
+          fi
+          FIREFOX_ZIP="$(ls .output/*-firefox.zip | head -n1)"
+          SOURCES_ZIP="$(ls .output/*-sources.zip | head -n1)"
+          EXTRA_ARGS=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            EXTRA_ARGS="--dry-run"
+          fi
+          pnpm exec wxt submit $EXTRA_ARGS \
+            --firefox-zip "$FIREFOX_ZIP" \
+            --firefox-sources-zip "$SOURCES_ZIP" \
+            --firefox-extension-id "$FIREFOX_EXTENSION_ID" \
+            --firefox-jwt-issuer "$FIREFOX_JWT_ISSUER" \
+            --firefox-jwt-secret "$FIREFOX_JWT_SECRET" \
+            --firefox-channel "${{ inputs.firefox_channel }}"

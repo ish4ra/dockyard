@@ -141,12 +141,20 @@ Switch between **5 Dark + Light themes** and **4 structural UI styles** (`S1 Gla
 <details open>
 <summary><strong>Chrome, Brave, Edge, Arc &amp; Brizo (GitHub Releases · Unpacked MV3)</strong></summary>
 
-1. Download the latest `dockyard-*-chrome.zip` (and optional `SHA256SUMS.txt`) from [GitHub Releases](https://github.com/ish4ra/dockyard/releases) — or build locally with `pnpm build:chrome`.
-2. Unzip `dockyard-*-chrome.zip` into a **permanent folder** on your computer (keeping the folder in place keeps the unpacked extension loaded across restarts).
-3. Open your browser's extensions page (`chrome://extensions`, `edge://extensions`, or `brave://extensions`) and enable **Developer mode**.
-4. Click **Load unpacked** and select the extracted folder (or `.output/chrome-mv3` if built locally).
+1. **1-Click Install / Update (Recommended for Unpacked — preserves all data):**
+   - **macOS &amp; Linux** *(installs/updates `~/Dockyard-Extension` in place; add `--install-shortcut` for a double-clickable Desktop icon on macOS)*:
+     ```bash
+     curl -fsSL https://raw.githubusercontent.com/ish4ra/dockyard/main/scripts/update-dockyard.sh | bash
+     ```
+   - **Windows PowerShell** *(installs/updates `%LOCALAPPDATA%\Dockyard-Extension` in place)*:
+     ```powershell
+     irm https://raw.githubusercontent.com/ish4ra/dockyard/main/scripts/update-dockyard.ps1 | iex
+     ```
+2. **Or Manual ZIP Install:** Download the latest `dockyard-*-chrome.zip` (and optional `SHA256SUMS.txt`) from [GitHub Releases](https://github.com/ish4ra/dockyard/releases) and extract it into a permanent folder.
+3. Open your browser's extensions page (`chrome://extensions`, `edge://extensions`, or `brave://extensions`), enable **Developer mode**, click **Load unpacked**, and select that folder.
+4. For future unpacked updates, re-run the 1-click updater (or double-click your Desktop shortcut) and click **Reload (↻)** on Dockyard — your bookmarks, sessions, and themes stay intact.
 
-> *Official listings for **Microsoft Edge Add-ons** and the **Chrome Web Store** are also being prepared using the store kit in [`docs/store/`](docs/store/STORE_LISTING.md).*
+> *Official auto-updating store listings for **Chrome Web Store**, **Microsoft Edge Add-ons**, and **Firefox AMO** are supported via `.github/workflows/publish-stores.yml` — see [`docs/store/PUBLISHING_GUIDE.md`](docs/store/PUBLISHING_GUIDE.md).*
 
 </details>
 

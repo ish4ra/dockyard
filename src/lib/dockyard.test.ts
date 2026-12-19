@@ -391,4 +391,15 @@ describe('Dockyard Core Engine', () => {
     expect(fullBackup.appVersion).toBe(APP_VERSION);
     expect(APP_VERSION).toBe('0.3.0');
   });
+
+  it('compares semantic versions accurately and detects non-store install channel safely', async () => {
+    const { compareSemver, detectInstallChannel } = await import('@/lib/updater');
+    expect(compareSemver('0.3.1', '0.3.0')).toBe(1);
+    expect(compareSemver('v0.10.0', '0.3.9')).toBe(1);
+    expect(compareSemver('v0.3.0', '0.3.0')).toBe(0);
+    expect(compareSemver('0.2.9', '0.3.0')).toBe(-1);
+    expect(compareSemver('0.3.0', '0.3.0-beta.1')).toBe(1);
+    expect(compareSemver('0.3.0-beta.1', '0.3.0')).toBe(-1);
+    expect(detectInstallChannel()).toBe('unpacked');
+  });
 });
