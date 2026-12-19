@@ -7,13 +7,13 @@ import {
   Copy,
   CopyCheck,
   CopyPlus,
+  Cpu,
   ExternalLink,
   GripVertical,
   Layers,
   MoreHorizontal,
   Pencil,
   Plus,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -550,7 +550,7 @@ export const BookmarkCollectionCard: React.FC<BookmarkCollectionCardProps> = ({
                   }}
                   className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--dy-surface)] cursor-pointer text-left"
                 >
-                  <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--dy-accent-2)' }} />
+                  <Cpu className="w-3.5 h-3.5" style={{ color: 'var(--dy-accent-2)' }} />
                   <span>Open All (Lazy RAM)</span>
                 </button>
                 <button
