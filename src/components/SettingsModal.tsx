@@ -41,6 +41,7 @@ import {
   setSessionPassphrase,
 } from '@/lib/sync/session-key';
 import { APP_VERSION } from '@/lib/version';
+import { DockyardCheckbox } from '@/components/ui/DockyardCheckbox';
 import type {
   DockyardSettings,
   SavedSession,
@@ -422,7 +423,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               <div className="space-y-3 pt-2 border-t" style={{ borderColor: 'var(--dy-border)' }}>
-                <div className="font-semibold">Startpage Background & Widgets</div>
+                <div className="font-semibold">Board Background & Widgets</div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div className="sm:col-span-2 space-y-1">
                     <label style={{ color: 'var(--dy-muted)' }}>Custom Wallpaper Image URL (optional)</label>
@@ -450,30 +451,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-4 pt-1">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={settings.showSearchBar}
-                      onChange={(e) => onPatchSettings({ showSearchBar: e.target.checked })}
-                    />
-                    <span>Show Search Bar</span>
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={settings.showClockWidget}
-                      onChange={(e) => onPatchSettings({ showClockWidget: e.target.checked })}
-                    />
-                    <span>Show Clock & Open Tabs</span>
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={settings.showRecentSessionCard}
-                      onChange={(e) => onPatchSettings({ showRecentSessionCard: e.target.checked })}
-                    />
-                    <span>Show Latest Session Card</span>
-                  </label>
+                  <DockyardCheckbox
+                    checked={settings.showSearchBar}
+                    onChange={(v) => onPatchSettings({ showSearchBar: v })}
+                    label="Show Search Bar"
+                  />
+                  <DockyardCheckbox
+                    checked={settings.showClockWidget}
+                    onChange={(v) => onPatchSettings({ showClockWidget: v })}
+                    label="Show Clock & Open Tabs"
+                  />
+                  <DockyardCheckbox
+                    checked={settings.showRecentSessionCard}
+                    onChange={(v) => onPatchSettings({ showRecentSessionCard: v })}
+                    label="Show Latest Session Card"
+                  />
                 </div>
               </div>
             </>
@@ -483,14 +475,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="space-y-4">
               <div className="dy-surface p-4 space-y-3">
                 <div className="font-semibold">Automatic Crash-Recovery Snapshots</div>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={settings.autoSaveEnabled}
-                    onChange={(e) => onPatchSettings({ autoSaveEnabled: e.target.checked })}
-                  />
-                  <span>Enable scheduled auto-save snapshots (deduplicated & SHA-256 checksummed)</span>
-                </label>
+                <DockyardCheckbox
+                  checked={settings.autoSaveEnabled}
+                  onChange={(v) => onPatchSettings({ autoSaveEnabled: v })}
+                  label="Enable scheduled auto-save snapshots (deduplicated & SHA-256 checksummed)"
+                />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   <div className="space-y-1">
@@ -521,34 +510,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </div>
 
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={settings.autoSaveOnWindowClose}
-                    onChange={(e) => onPatchSettings({ autoSaveOnWindowClose: e.target.checked })}
-                  />
-                  <span>Auto-save snapshot when a browser window closes</span>
-                </label>
+                <DockyardCheckbox
+                  checked={settings.autoSaveOnWindowClose}
+                  onChange={(v) => onPatchSettings({ autoSaveOnWindowClose: v })}
+                  label="Auto-save snapshot when a browser window closes"
+                />
               </div>
 
               <div className="dy-surface p-4 space-y-2.5">
                 <div className="font-semibold">Restore & Tab Safety</div>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={settings.defaultLazyRestore}
-                    onChange={(e) => onPatchSettings({ defaultLazyRestore: e.target.checked })}
-                  />
-                  <span>Default to Lazy / Discarded Restore (prevents RAM spikes when restoring 30+ tabs)</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={settings.excludePinnedOnClose}
-                    onChange={(e) => onPatchSettings({ excludePinnedOnClose: e.target.checked })}
-                  />
-                  <span>Keep pinned tabs open when saving & closing a session</span>
-                </label>
+                <DockyardCheckbox
+                  checked={settings.defaultLazyRestore}
+                  onChange={(v) => onPatchSettings({ defaultLazyRestore: v })}
+                  label="Default to Lazy / Discarded Restore (prevents RAM spikes when restoring 30+ tabs)"
+                />
+                <DockyardCheckbox
+                  checked={settings.excludePinnedOnClose}
+                  onChange={(v) => onPatchSettings({ excludePinnedOnClose: v })}
+                  label="Keep pinned tabs open when saving & closing a session"
+                />
               </div>
             </div>
           )}
@@ -587,22 +567,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-4">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={settings.sync.autoSyncOnSave}
-                      onChange={(e) => updateSync({ autoSyncOnSave: e.target.checked })}
-                    />
-                    <span>Automatic background 3-way sync</span>
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={settings.sync.shareLiveTabsAcrossDevices}
-                      onChange={(e) => updateSync({ shareLiveTabsAcrossDevices: e.target.checked })}
-                    />
-                    <span>Share this device's live open tabs with my other browsers</span>
-                  </label>
+                  <DockyardCheckbox
+                    checked={settings.sync.autoSyncOnSave}
+                    onChange={(v) => updateSync({ autoSyncOnSave: v })}
+                    label="Automatic background 3-way sync"
+                  />
+                  <DockyardCheckbox
+                    checked={settings.sync.shareLiveTabsAcrossDevices}
+                    onChange={(v) => updateSync({ shareLiveTabsAcrossDevices: v })}
+                    label="Share this device's live open tabs with my other browsers"
+                  />
                 </div>
               </div>
 
@@ -794,14 +768,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <Lock className="w-3.5 h-3.5" style={{ color: 'var(--dy-accent-2)' }} />
                     <span>End-to-End Encryption (Optional AES-GCM-256) & Sync Actions</span>
                   </div>
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={settings.sync.encryptPayload}
-                      onChange={(e) => updateSync({ encryptPayload: e.target.checked })}
-                    />
-                    <span>Encrypt bookmarks, sessions & live tabs locally before uploading</span>
-                  </label>
+                  <DockyardCheckbox
+                    checked={settings.sync.encryptPayload}
+                    onChange={(v) => updateSync({ encryptPayload: v })}
+                    label="Encrypt bookmarks, sessions & live tabs locally before uploading"
+                  />
                   <input
                     type="password"
                     value={passphrase}
@@ -815,14 +786,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   />
                   {settings.sync.encryptPayload && hasSessionStorageSupport() && (
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                      <label className="flex items-center gap-2 cursor-pointer" style={{ color: 'var(--dy-muted)' }}>
-                        <input
-                          type="checkbox"
+                      <div style={{ color: 'var(--dy-muted)' }}>
+                        <DockyardCheckbox
                           checked={keepUnlockedSession}
-                          onChange={(e) => setKeepUnlockedSession(e.target.checked)}
+                          onChange={setKeepUnlockedSession}
+                          label="Keep unlocked in RAM until browser closes (enables encrypted background auto-sync)"
                         />
-                        <span>Keep unlocked in RAM until browser closes (enables encrypted background auto-sync)</span>
-                      </label>
+                      </div>
                       {sessionUnlocked && (
                         <button
                           type="button"

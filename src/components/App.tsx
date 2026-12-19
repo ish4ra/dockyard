@@ -9,6 +9,7 @@ import { SessionsDrawer } from '@/components/SessionsDrawer';
 import { SaveSessionModal } from '@/components/SaveSessionModal';
 import { CommandPalette } from '@/components/CommandPalette';
 import { SettingsModal } from '@/components/SettingsModal';
+import { ImportOpenTabsModal } from '@/components/ImportOpenTabsModal';
 
 export const App: React.FC = () => {
   const store = useDockyardStore();
@@ -17,6 +18,8 @@ export const App: React.FC = () => {
   const [saveSelectedTabIds, setSaveSelectedTabIds] = useState<number[] | undefined>(undefined);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [importTabsOpen, setImportTabsOpen] = useState(false);
+  const [importTabsTargetColId, setImportTabsTargetColId] = useState<string | undefined>(undefined);
 
   // Global keyboard shortcuts: Ctrl/Cmd+K (Command Palette) & Alt+Shift+S (Save Session)
   useEffect(() => {
@@ -58,6 +61,11 @@ export const App: React.FC = () => {
     store.notify(
       `Restored ${count} tab(s)${store.settings.defaultLazyRestore ? ' in Lazy mode' : ''}`,
     );
+  };
+
+  const openImportTabsModal = (colId?: string) => {
+    setImportTabsTargetColId(colId);
+    setImportTabsOpen(true);
   };
 
   return (
@@ -146,6 +154,7 @@ export const App: React.FC = () => {
           {store.settings.layoutMode === 'startpage' && activeWorkspace ? (
             <StartpageView
               workspace={activeWorkspace}
+              workspaces={store.workspaces}
               collections={activeCollections}
               widgets={activeWidgets}
               latestSession={store.sessions[0]}
@@ -155,6 +164,9 @@ export const App: React.FC = () => {
               onAddCollection={store.addCollection}
               onUpdateCollection={store.updateCollection}
               onDeleteCollection={store.deleteCollection}
+              onDuplicateCollection={store.duplicateCollection}
+              onMoveCollectionToWorkspace={store.moveCollectionToWorkspace}
+              onOpenImportTabs={openImportTabsModal}
               onAddBookmark={store.addBookmarkToCollection}
               onUpdateBookmark={store.updateBookmark}
               onRemoveBookmark={store.removeBookmark}
@@ -182,6 +194,9 @@ export const App: React.FC = () => {
               onAddCollection={store.addCollection}
               onUpdateCollection={store.updateCollection}
               onDeleteCollection={store.deleteCollection}
+              onDuplicateCollection={store.duplicateCollection}
+              onMoveCollectionToWorkspace={store.moveCollectionToWorkspace}
+              onOpenImportTabs={openImportTabsModal}
               onAddBookmark={store.addBookmarkToCollection}
               onUpdateBookmark={store.updateBookmark}
               onRemoveBookmark={store.removeBookmark}
@@ -226,6 +241,21 @@ export const App: React.FC = () => {
           await store.refreshOpenTabs();
           store.notify(msg);
         }}
+      />
+
+      <ImportOpenTabsModal
+        open={importTabsOpen}
+        onClose={() => setImportTabsOpen(false)}
+        openWindows={store.openWindows}
+        workspaces={store.workspaces}
+        collections={store.collections}
+        activeWorkspaceId={activeWorkspace?.id || 'ws_home'}
+        initialCollectionId={importTabsTargetColId}
+        defaultExcludePinned={store.settings.excludePinnedOnClose}
+        onCreateCollection={store.addCollection}
+        onAddBookmarksBatch={store.addBookmarksBatchToCollection}
+        onRefreshTabs={store.refreshOpenTabs}
+        onNotify={store.notify}
       />
 
       <CommandPalette

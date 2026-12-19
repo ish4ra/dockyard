@@ -15,12 +15,13 @@ import {
   closeBrowserTabs,
   createTabSmart,
   focusBrowserTab,
-  getFaviconUrl,
   getHostname,
 } from '@/lib/browser-api';
 import { buildSavedSession, saveSessionValidated } from '@/lib/sessions';
 import { STYLES } from '@/lib/themes';
 import { BookmarkCollectionCard } from '@/components/BookmarkCollectionCard';
+import { DockyardCheckbox } from '@/components/ui/DockyardCheckbox';
+import { FaviconImg } from '@/components/ui/FaviconImg';
 import type {
   BookmarkCollection,
   DeviceSnapshot,
@@ -43,6 +44,9 @@ interface TobyViewProps {
   onAddCollection: (params: { title: string; color?: string }) => void;
   onUpdateCollection: (colId: string, patch: Partial<BookmarkCollection>) => void;
   onDeleteCollection: (colId: string) => void;
+  onDuplicateCollection: (colId: string) => void;
+  onMoveCollectionToWorkspace: (colId: string, targetWorkspaceId: string) => void;
+  onOpenImportTabs: (colId?: string) => void;
   onAddBookmark: (
     colId: string,
     input: { title: string; url: string; favicon?: string; note?: string; tags?: string[] },
@@ -69,6 +73,8 @@ interface TobyViewProps {
   onNotify: (msg: string) => void;
 }
 
+const SIDEBAR_TAB_SLICE = 60;
+
 export const TobyView: React.FC<TobyViewProps> = ({
   workspaces,
   activeWorkspaceId,
@@ -82,6 +88,9 @@ export const TobyView: React.FC<TobyViewProps> = ({
   onAddCollection,
   onUpdateCollection,
   onDeleteCollection,
+  onDuplicateCollection,
+  onMoveCollectionToWorkspace,
+  onOpenImportTabs,
   onAddBookmark,
   onUpdateBookmark,
   onRemoveBookmark,
@@ -101,6 +110,7 @@ export const TobyView: React.FC<TobyViewProps> = ({
   const [selectedTabs, setSelectedTabs] = useState<Set<number>>(new Set());
   const [closeAfterDrop, setCloseAfterDrop] = useState(false);
   const [sidebarView, setSidebarView] = useState<'local' | 'remote'>('local');
+  const [windowTabLimits, setWindowTabLimits] = useState<Record<number, number>>({});
 
   const compactMeta = STYLES[settings.styleId]?.monoMeta;
 
@@ -271,14 +281,13 @@ export const TobyView: React.FC<TobyViewProps> = ({
               )}
             </div>
 
-            <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--dy-muted)' }}>
-              <input
-                type="checkbox"
+            <div style={{ color: 'var(--dy-muted)' }} className="text-xs">
+              <DockyardCheckbox
                 checked={closeAfterDrop}
-                onChange={(e) => setCloseAfterDrop(e.target.checked)}
+                onChange={setCloseAfterDrop}
+                label="Close tab after dragging into collection"
               />
-              <span>Close tab after dragging into collection</span>
-            </label>
+            </div>
           </div>
 
           {collections.length === 0 ? (
@@ -295,6 +304,7 @@ export const TobyView: React.FC<TobyViewProps> = ({
                 <BookmarkCollectionCard
                   key={col.id}
                   collection={{ ...col, displayLayout: col.displayLayout === 'list' ? 'tiles' : col.displayLayout }}
+                  workspaces={workspaces}
                   compactMeta={compactMeta}
                   defaultLazy={settings.defaultLazyRestore}
                   onAddBookmark={onAddBookmark}
@@ -303,6 +313,9 @@ export const TobyView: React.FC<TobyViewProps> = ({
                   onMoveBookmark={onMoveBookmark}
                   onUpdateCollection={onUpdateCollection}
                   onDeleteCollection={onDeleteCollection}
+                  onDuplicateCollection={onDuplicateCollection}
+                  onMoveCollectionToWorkspace={onMoveCollectionToWorkspace}
+                  onOpenImportTabs={onOpenImportTabs}
                   onReorderCollection={onReorderCollection}
                   onSortItems={onSortItems}
                   onDropOpenTab={handleDropOpenTab}
@@ -421,37 +434,25 @@ export const TobyView: React.FC<TobyViewProps> = ({
                           Save Session
                         </button>
                       </div>
-                      {devTabs.map((tab, idx) => {
-                        const fav = getFaviconUrl(tab.url, tab.favIconUrl);
-                        return (
-                          <button
-                            key={`${dev.deviceId}_${idx}`}
-                            type="button"
-                            onClick={() =>
-                              createTabSmart({ url: tab.url, title: tab.title, active: true, lazy: false })
-                            }
-                            className="w-full dy-surface p-2 flex items-center gap-2 text-left hover:border-[var(--dy-accent)] transition cursor-pointer"
-                          >
-                            {fav && (
-                              <img
-                                src={fav}
-                                alt=""
-                                className="w-4 h-4 rounded-sm shrink-0 object-contain"
-                                onError={(e) => {
-                                  (e.currentTarget as HTMLImageElement).style.display = 'none';
-                                }}
-                              />
-                            )}
-                            <div className="flex-1 min-w-0">
-                              <div className="text-xs font-medium truncate">{tab.title}</div>
-                              <div className="text-[11px] truncate" style={{ color: 'var(--dy-muted)' }}>
-                                {getHostname(tab.url)}
-                              </div>
+                      {devTabs.map((tab, idx) => (
+                        <button
+                          key={`${dev.deviceId}_${idx}`}
+                          type="button"
+                          onClick={() =>
+                            createTabSmart({ url: tab.url, title: tab.title, active: true, lazy: false })
+                          }
+                          className="w-full dy-surface p-2 flex items-center gap-2 text-left hover:border-[var(--dy-accent)] transition cursor-pointer"
+                        >
+                          <FaviconImg url={tab.url} cachedFavicon={tab.favIconUrl} sizeClass="w-4 h-4" />
+                          <div className="flex-1 min-w-0">
+                            <div className="text-xs font-medium truncate">{tab.title}</div>
+                            <div className="text-[11px] truncate" style={{ color: 'var(--dy-muted)' }}>
+                              {getHostname(tab.url)}
                             </div>
-                            <ExternalLink className="w-3 h-3 shrink-0 opacity-60" />
-                          </button>
-                        );
-                      })}
+                          </div>
+                          <ExternalLink className="w-3 h-3 shrink-0 opacity-60" />
+                        </button>
+                      ))}
                     </div>
                   );
                 })
@@ -470,6 +471,10 @@ export const TobyView: React.FC<TobyViewProps> = ({
                 );
                 if (visibleTabs.length === 0) return null;
 
+                const limit = windowTabLimits[win.windowId] ?? SIDEBAR_TAB_SLICE;
+                const slicedTabs = visibleTabs.slice(0, limit);
+                const hiddenCount = Math.max(0, visibleTabs.length - slicedTabs.length);
+
                 return (
                   <div key={win.windowId} className="space-y-1.5">
                     <div
@@ -482,8 +487,7 @@ export const TobyView: React.FC<TobyViewProps> = ({
                       <span className="font-mono">{visibleTabs.length}</span>
                     </div>
 
-                    {visibleTabs.map((tab) => {
-                      const fav = getFaviconUrl(tab.url, tab.favIconUrl);
+                    {slicedTabs.map((tab) => {
                       const checked = selectedTabs.has(tab.id);
                       return (
                         <div
@@ -502,23 +506,13 @@ export const TobyView: React.FC<TobyViewProps> = ({
                           }}
                           className="group dy-surface p-2 flex items-center gap-2 cursor-grab active:cursor-grabbing hover:border-[var(--dy-accent)] transition"
                         >
-                          <input
-                            type="checkbox"
+                          <DockyardCheckbox
                             checked={checked}
                             onChange={() => toggleSelectTab(tab.id)}
-                            className="shrink-0 cursor-pointer"
+                            stopPropagation
                           />
                           <GripVertical className="w-3 h-3 shrink-0 opacity-40" />
-                          {fav && (
-                            <img
-                              src={fav}
-                              alt=""
-                              className="w-4 h-4 rounded-sm shrink-0 object-contain"
-                              onError={(e) => {
-                                (e.currentTarget as HTMLImageElement).style.display = 'none';
-                              }}
-                            />
-                          )}
+                          <FaviconImg url={tab.url} cachedFavicon={tab.favIconUrl} sizeClass="w-4 h-4" />
                           <button
                             type="button"
                             onClick={() => focusBrowserTab(tab.id, tab.windowId)}
@@ -580,6 +574,20 @@ export const TobyView: React.FC<TobyViewProps> = ({
                         </div>
                       );
                     })}
+                    {hiddenCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setWindowTabLimits((prev) => ({
+                            ...prev,
+                            [win.windowId]: limit + SIDEBAR_TAB_SLICE,
+                          }))
+                        }
+                        className="w-full dy-btn-secondary py-1.5 text-[11px] cursor-pointer"
+                      >
+                        Show {Math.min(SIDEBAR_TAB_SLICE, hiddenCount)} more ({hiddenCount} remaining)
+                      </button>
+                    )}
                   </div>
                 );
               })

@@ -102,8 +102,12 @@ export function useDockyardStore() {
     const api = getBrowserApi();
     if (!api?.tabs) return;
 
+    let tabRefreshTimer: ReturnType<typeof setTimeout> | null = null;
     const onTabChange = () => {
-      refreshOpenTabs();
+      if (tabRefreshTimer) clearTimeout(tabRefreshTimer);
+      tabRefreshTimer = setTimeout(() => {
+        refreshOpenTabs();
+      }, 250);
     };
     api.tabs.onCreated?.addListener(onTabChange);
     api.tabs.onRemoved?.addListener(onTabChange);
@@ -120,6 +124,7 @@ export function useDockyardStore() {
     api.runtime?.onMessage?.addListener(onMessage);
 
     return () => {
+      if (tabRefreshTimer) clearTimeout(tabRefreshTimer);
       api.tabs.onCreated?.removeListener(onTabChange);
       api.tabs.onRemoved?.removeListener(onTabChange);
       api.tabs.onUpdated?.removeListener(onTabChange);
@@ -155,9 +160,9 @@ export function useDockyardStore() {
 
   // Workspaces CRUD (tombstone-safe delete)
   const addWorkspace = useCallback(
-    async (name: string) => {
+    async (name: string): Promise<Workspace | undefined> => {
       const trimmed = name.trim();
-      if (!trimmed) return;
+      if (!trimmed) return undefined;
       const now = Date.now();
       const ws: Workspace = {
         id: createId('ws'),
@@ -172,7 +177,8 @@ export function useDockyardStore() {
       await reloadAll();
       setActiveWorkspaceId(ws.id);
       broadcastUpdate();
-      notify(`Created workspace "${trimmed}"`);
+      notify(`Created page "${trimmed}"`);
+      return ws;
     },
     [workspaces.length, reloadAll, broadcastUpdate, notify],
   );
@@ -334,6 +340,55 @@ export function useDockyardStore() {
     [reloadAll, broadcastUpdate],
   );
 
+  const moveCollectionToWorkspace = useCallback(
+    async (colId: string, targetWorkspaceId: string) => {
+      const existing = await db.collections.get(colId);
+      if (!existing || existing.workspaceId === targetWorkspaceId) return;
+      const targetCount = (
+        await db.collections.where('workspaceId').equals(targetWorkspaceId).toArray()
+      ).filter((c) => !c.deletedAt).length;
+      const targetWs = await db.workspaces.get(targetWorkspaceId);
+      await db.collections.put({
+        ...existing,
+        workspaceId: targetWorkspaceId,
+        order: targetCount,
+        updatedAt: Date.now(),
+      });
+      await reloadAll();
+      broadcastUpdate();
+      notify(`Moved "${existing.title}" to ${targetWs?.name || 'page'}`);
+    },
+    [reloadAll, broadcastUpdate, notify],
+  );
+
+  const duplicateCollection = useCallback(
+    async (colId: string) => {
+      const existing = await db.collections.get(colId);
+      if (!existing) return;
+      const now = Date.now();
+      const wsCols = (
+        await db.collections.where('workspaceId').equals(existing.workspaceId).toArray()
+      ).filter((c) => !c.deletedAt);
+      const clone: BookmarkCollection = {
+        ...existing,
+        id: createId('col'),
+        title: `${existing.title} (Copy)`,
+        order: wsCols.length,
+        items: existing.items
+          .filter((i) => !i.deletedAt)
+          .map((i) => ({ ...i, id: createId('bm'), createdAt: now, updatedAt: now })),
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: undefined,
+      };
+      await db.collections.put(clone);
+      await reloadAll();
+      broadcastUpdate();
+      notify(`Duplicated "${existing.title}"`);
+    },
+    [reloadAll, broadcastUpdate, notify],
+  );
+
   // Bookmarks CRUD (tombstone-safe remove + inline editing + DnD move)
   const addBookmarkToCollection = useCallback(
     async (
@@ -363,6 +418,55 @@ export function useDockyardStore() {
       });
       await reloadAll();
       broadcastUpdate();
+    },
+    [reloadAll, broadcastUpdate],
+  );
+
+  const addBookmarksBatchToCollection = useCallback(
+    async (
+      colId: string,
+      inputs: Array<{ title: string; url: string; favicon?: string; note?: string; tags?: string[] }>,
+      options: { dedupe?: boolean } = { dedupe: true },
+    ): Promise<number> => {
+      const col = await db.collections.get(colId);
+      if (!col || inputs.length === 0) return 0;
+
+      const existingKeys = new Set(
+        col.items
+          .filter((i) => !i.deletedAt)
+          .map((i) => i.url.replace(/\/+$/, '').toLowerCase()),
+      );
+      const now = Date.now();
+      const added: BookmarkItem[] = [];
+
+      for (const input of inputs) {
+        const url = normalizeUrl(input.url);
+        if (!url) continue;
+        const key = url.replace(/\/+$/, '').toLowerCase();
+        if (options.dedupe && existingKeys.has(key)) continue;
+        existingKeys.add(key);
+        added.push({
+          id: createId('bm'),
+          title: input.title.trim() || url,
+          url,
+          favicon: input.favicon,
+          note: input.note?.trim() || undefined,
+          tags: input.tags ?? [],
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+
+      if (added.length === 0) return 0;
+
+      await db.collections.put({
+        ...col,
+        items: [...col.items, ...added],
+        updatedAt: now,
+      });
+      await reloadAll();
+      broadcastUpdate();
+      return added.length;
     },
     [reloadAll, broadcastUpdate],
   );
@@ -609,7 +713,10 @@ export function useDockyardStore() {
     updateCollection,
     deleteCollection,
     reorderCollections,
+    moveCollectionToWorkspace,
+    duplicateCollection,
     addBookmarkToCollection,
+    addBookmarksBatchToCollection,
     updateBookmark,
     removeBookmark,
     moveBookmark,

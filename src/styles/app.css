@@ -110,3 +110,38 @@ html, body {
 ::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--dy-muted) 55%, transparent);
 }
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--dy-border);
+  accent-color: var(--dy-accent);
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: var(--dy-accent);
+  border: 2px solid var(--dy-card-solid);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--dy-accent) 45%, transparent);
+  transition: transform 120ms ease;
+}
+
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: var(--dy-accent);
+  border: 2px solid var(--dy-card-solid);
+}
+
