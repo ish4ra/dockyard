@@ -389,7 +389,7 @@ describe('Dockyard Core Engine', () => {
 
     const fullBackup = JSON.parse(await exportFullBackupToJson(testDb));
     expect(fullBackup.appVersion).toBe(APP_VERSION);
-    expect(APP_VERSION).toBe('0.3.0');
+    expect(APP_VERSION).toBe('0.3.1');
   });
 
   it('compares semantic versions accurately and detects non-store install channel safely', async () => {
@@ -401,5 +401,81 @@ describe('Dockyard Core Engine', () => {
     expect(compareSemver('0.3.0', '0.3.0-beta.1')).toBe(1);
     expect(compareSemver('0.3.0-beta.1', '0.3.0')).toBe(-1);
     expect(detectInstallChannel()).toBe('unpacked');
+  });
+
+  it('imports nested browser bookmark folders with clean paths, dedicated page reuse, and deduplication', async () => {
+    const { importBookmarkTreeIntoDatabase } = await import('@/lib/import-export');
+    const mockTree = [
+      {
+        id: '0',
+        title: '',
+        children: [
+          {
+            id: '1',
+            title: 'Bookmarks bar',
+            children: [
+              { id: '10', title: 'GitHub', url: 'https://github.com' },
+              {
+                id: '11',
+                title: 'Work',
+                children: [
+                  { id: '12', title: 'Linear', url: 'https://linear.app' },
+                  {
+                    id: '13',
+                    title: 'Design',
+                    children: [
+                      { id: '14', title: 'Figma', url: 'https://figma.com' },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            id: '2',
+            title: 'Other bookmarks',
+            children: [
+              { id: '20', title: 'MDN', url: 'https://developer.mozilla.org' },
+              { id: '21', title: 'Unsafe', url: 'javascript:alert(1)' },
+            ],
+          },
+        ],
+      },
+    ];
+
+    const first = await importBookmarkTreeIntoDatabase(
+      mockTree,
+      'ws_home',
+      { mode: 'new-page', pageName: 'Browser Bookmarks', dedupe: true },
+      testDb,
+    );
+    expect(first.workspacesImported).toBe(1);
+    expect(first.collectionsImported).toBe(4);
+    expect(first.bookmarksImported).toBe(4);
+    expect(first.bookmarksSkipped).toBe(0);
+
+    const cols = await testDb.collections
+      .where('workspaceId')
+      .equals(first.targetWorkspaceId!)
+      .toArray();
+    expect(cols.map((c) => c.title).sort()).toEqual([
+      'Bookmarks bar',
+      'Other bookmarks',
+      'Work',
+      'Work / Design',
+    ]);
+
+    // Re-importing the exact same tree reuses the page and skips all 4 duplicates
+    const second = await importBookmarkTreeIntoDatabase(
+      mockTree,
+      'ws_home',
+      { mode: 'new-page', pageName: 'Browser Bookmarks', dedupe: true },
+      testDb,
+    );
+    expect(second.workspacesImported).toBe(0);
+    expect(second.collectionsImported).toBe(0);
+    expect(second.bookmarksImported).toBe(0);
+    expect(second.bookmarksSkipped).toBe(4);
+    expect(second.targetWorkspaceId).toBe(first.targetWorkspaceId);
   });
 });

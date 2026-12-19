@@ -141,6 +141,8 @@ export interface ImportSummary {
   workspacesImported: number;
   collectionsImported: number;
   bookmarksImported: number;
+  bookmarksSkipped?: number;
+  targetWorkspaceId?: string;
   sessionsImported: number;
   sessionsSkipped: number;
 }
@@ -527,8 +529,229 @@ function decodeHtmlEntities(input: string): string {
     .replace(/&#39;/g, "'");
 }
 
+const BROWSER_IMPORT_COLORS = [
+  '#38BDF8',
+  '#2DD4BF',
+  '#34D399',
+  '#F59E0B',
+  '#FB923C',
+  '#7AA2F7',
+  '#A78BFA',
+  '#F43F5E',
+];
+
+const GENERIC_BOOKMARK_ROOTS = new Set([
+  'bookmarks bar',
+  'bookmarks toolbar',
+  'bookmarks menu',
+  'other bookmarks',
+  'mobile bookmarks',
+  'favorites bar',
+  'other favorites',
+  'speed dial',
+]);
+
+export interface BookmarkTreeNodeLike {
+  id?: string;
+  title?: string;
+  url?: string;
+  dateAdded?: number;
+  children?: BookmarkTreeNodeLike[];
+}
+
+export interface BrowserBookmarkFolderBucket {
+  folderTitle: string;
+  items: BookmarkItem[];
+}
+
+export interface NativeBookmarksImportOptions {
+  mode?: 'new-page' | 'current-page';
+  pageName?: string;
+  dedupe?: boolean;
+}
+
+/**
+ * Walks a Chrome / Edge / Firefox bookmark tree and returns clean folder buckets
+ * preserving nested folder hierarchies (e.g. "Work / Design") while keeping
+ * top-level bar bookmarks in "Bookmarks Bar".
+ */
+export function collectBrowserBookmarkFolders(
+  tree: BookmarkTreeNodeLike[],
+  now = Date.now(),
+): BrowserBookmarkFolderBucket[] {
+  const buckets = new Map<string, BookmarkItem[]>();
+
+  function walk(node: BookmarkTreeNodeLike, pathSegments: string[]) {
+    if (node.url && isRestorableUrl(node.url)) {
+      const folderTitle =
+        pathSegments.length > 0 ? pathSegments.join(' / ') : 'Browser Bookmarks';
+      const list = buckets.get(folderTitle) ?? [];
+      list.push({
+        id: createId('bm'),
+        title: node.title?.trim() || node.url,
+        url: node.url,
+        tags: ['browser-bookmark'],
+        createdAt: node.dateAdded || now,
+      });
+      buckets.set(folderTitle, list);
+    }
+
+    if (node.children && node.children.length > 0) {
+      const rawTitle = node.title?.trim() || '';
+      let nextPath = pathSegments;
+      if (rawTitle) {
+        if (
+          pathSegments.length === 1 &&
+          GENERIC_BOOKMARK_ROOTS.has(pathSegments[0].toLowerCase())
+        ) {
+          // Avoid noisy "Bookmarks Bar / Work / Design" prefixes for nested folders
+          nextPath = [rawTitle];
+        } else {
+          nextPath = [...pathSegments, rawTitle];
+        }
+      }
+      for (const child of node.children) {
+        walk(child, nextPath);
+      }
+    }
+  }
+
+  for (const root of tree) {
+    walk(root, []);
+  }
+
+  return Array.from(buckets.entries())
+    .filter(([, items]) => items.length > 0)
+    .map(([folderTitle, items]) => ({ folderTitle, items }));
+}
+
+export async function importBookmarkTreeIntoDatabase(
+  tree: BookmarkTreeNodeLike[],
+  targetWorkspaceId: string,
+  options: NativeBookmarksImportOptions = {},
+  database: DockyardDB = db,
+): Promise<ImportSummary> {
+  const mode = options.mode ?? 'new-page';
+  const pageName = (options.pageName || 'Browser Bookmarks').trim() || 'Browser Bookmarks';
+  const dedupe = options.dedupe !== false;
+  const now = Date.now();
+
+  const folders = collectBrowserBookmarkFolders(tree, now);
+
+  let resolvedWorkspaceId = targetWorkspaceId;
+  let workspacesImported = 0;
+
+  if (mode === 'new-page') {
+    const allWorkspaces = await database.workspaces.orderBy('order').toArray();
+    const existingWs = allWorkspaces.find(
+      (w) => !w.deletedAt && w.name.trim().toLowerCase() === pageName.toLowerCase(),
+    );
+    if (existingWs) {
+      resolvedWorkspaceId = existingWs.id;
+    } else {
+      const newWs: Workspace = {
+        id: createId('ws'),
+        name: pageName,
+        icon: 'Bookmark',
+        order: allWorkspaces.length,
+        columns: 3,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await database.workspaces.put(newWs);
+      resolvedWorkspaceId = newWs.id;
+      workspacesImported = 1;
+    }
+  }
+
+  const existingCols = (
+    await database.collections.where('workspaceId').equals(resolvedWorkspaceId).toArray()
+  ).filter((c) => !c.deletedAt);
+
+  const existingColByTitle = new Map<string, BookmarkCollection>();
+  for (const col of existingCols) {
+    existingColByTitle.set(col.title.trim().toLowerCase(), col);
+  }
+
+  let order = existingCols.length;
+  let collectionsImported = 0;
+  let bookmarksImported = 0;
+  let bookmarksSkipped = 0;
+
+  for (let i = 0; i < folders.length; i++) {
+    const { folderTitle, items } = folders[i];
+    const titleKey = folderTitle.trim().toLowerCase();
+    const existingCol = existingColByTitle.get(titleKey);
+
+    if (existingCol && dedupe) {
+      const existingUrls = new Set(existingCol.items.map((b) => b.url.trim().toLowerCase()));
+      const newItems: BookmarkItem[] = [];
+      for (const bm of items) {
+        const urlKey = bm.url.trim().toLowerCase();
+        if (existingUrls.has(urlKey)) {
+          bookmarksSkipped++;
+        } else {
+          existingUrls.add(urlKey);
+          newItems.push(bm);
+        }
+      }
+      if (newItems.length > 0) {
+        await database.collections.put({
+          ...existingCol,
+          items: [...existingCol.items, ...newItems],
+          updatedAt: now,
+        });
+        bookmarksImported += newItems.length;
+      }
+    } else {
+      const seen = new Set<string>();
+      const uniqueItems: BookmarkItem[] = [];
+      for (const bm of items) {
+        const urlKey = bm.url.trim().toLowerCase();
+        if (dedupe && seen.has(urlKey)) {
+          bookmarksSkipped++;
+          continue;
+        }
+        seen.add(urlKey);
+        uniqueItems.push(bm);
+      }
+      if (uniqueItems.length === 0) continue;
+
+      const createdCol: BookmarkCollection = {
+        id: createId('col'),
+        workspaceId: resolvedWorkspaceId,
+        title: folderTitle,
+        color: BROWSER_IMPORT_COLORS[(order + i) % BROWSER_IMPORT_COLORS.length],
+        order: order++,
+        displayLayout: 'list',
+        iconSize: 'sm',
+        tags: ['browser-import'],
+        items: uniqueItems,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await database.collections.put(createdCol);
+      existingColByTitle.set(titleKey, createdCol);
+      collectionsImported++;
+      bookmarksImported += uniqueItems.length;
+    }
+  }
+
+  return {
+    detectedFormat: 'browser-bookmarks',
+    workspacesImported,
+    collectionsImported,
+    bookmarksImported,
+    bookmarksSkipped,
+    targetWorkspaceId: resolvedWorkspaceId,
+    sessionsImported: 0,
+    sessionsSkipped: 0,
+  };
+}
+
 export async function importNativeBrowserBookmarks(
   targetWorkspaceId: string,
+  options: NativeBookmarksImportOptions = {},
   database: DockyardDB = db,
 ): Promise<ImportSummary> {
   const granted = await requestOptionalApiPermission('bookmarks', true);
@@ -544,65 +767,7 @@ export async function importNativeBrowserBookmarks(
   }
 
   const tree = await api.bookmarks.getTree();
-  const buckets = new Map<string, BookmarkItem[]>();
-  const now = Date.now();
-  let bookmarksImported = 0;
-
-  function walk(node: chrome.bookmarks.BookmarkTreeNode, folderTitle: string) {
-    if (node.url && isRestorableUrl(node.url)) {
-      const list = buckets.get(folderTitle) ?? [];
-      list.push({
-        id: createId('bm'),
-        title: node.title || node.url,
-        url: node.url,
-        tags: ['browser-bookmark'],
-        createdAt: node.dateAdded || now,
-      });
-      buckets.set(folderTitle, list);
-      bookmarksImported++;
-    }
-    if (node.children) {
-      const nextFolder = node.title?.trim() || folderTitle;
-      for (const child of node.children) {
-        walk(child, nextFolder);
-      }
-    }
-  }
-
-  for (const root of tree) {
-    walk(root, 'Browser Bookmarks');
-  }
-
-  const existingCols = await database.collections.where('workspaceId').equals(targetWorkspaceId).toArray();
-  let order = existingCols.length;
-  let collectionsImported = 0;
-
-  for (const [folderName, items] of buckets.entries()) {
-    if (items.length === 0) continue;
-    await database.collections.put({
-      id: createId('col'),
-      workspaceId: targetWorkspaceId,
-      title: folderName,
-      color: '#2DD4BF',
-      order: order++,
-      displayLayout: 'list',
-      iconSize: 'sm',
-      tags: ['browser-import'],
-      items,
-      createdAt: now,
-      updatedAt: now,
-    });
-    collectionsImported++;
-  }
-
-  return {
-    detectedFormat: 'browser-bookmarks',
-    workspacesImported: 0,
-    collectionsImported,
-    bookmarksImported,
-    sessionsImported: 0,
-    sessionsSkipped: 0,
-  };
+  return importBookmarkTreeIntoDatabase(tree, targetWorkspaceId, options, database);
 }
 
 export function triggerFileDownload(filename: string, content: string, mimeType = 'application/json'): void {

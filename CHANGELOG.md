@@ -4,6 +4,16 @@ All notable changes to **Dockyard** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-19
+
+### Added
+- **1-Click Browser Bookmarks Importer (`+ Browser Bookmarks` on Board toolbar & Settings):** Import all native browser bookmark folders, nested subfolders (e.g., `Work / Design`), and links into a dedicated `"Browser Bookmarks"` page or the current page with automatic URL deduplication and re-sync support.
+- **Automatic Local Version Backups & Rollback:** `scripts/update-dockyard.sh` (macOS/Linux) and `scripts/update-dockyard.ps1` (Windows) automatically archive the previously installed version before every in-place update and support `--list-backups` / `--rollback` (`-ListBackups` / `-Rollback`).
+- **2-Layer Auto-Update & Store Publishing Pipeline:** Added zero-permission install channel detection (`src/lib/updater.ts`), **Settings → Updates** tab with 1-click macOS/Linux & Windows updater commands, `.github/workflows/publish-stores.yml` (`wxt submit` for Chrome Web Store, Edge Add-ons, and Firefox AMO), and `docs/store/PUBLISHING_GUIDE.md`.
+
+### Changed
+- **Clean Functional Icons Everywhere:** Replaced all decorative `Sparkles` icons across the popup, modals, bookmark cards, and sessions drawer with utilitarian icons (`BookmarkPlus`, `Cpu`, `RotateCcw`).
+
 ## [0.3.0] - 2026-12-08
 
 ### Added

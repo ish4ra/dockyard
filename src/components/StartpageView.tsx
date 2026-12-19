@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckSquare,
   Clock,
+  FolderDown,
   FolderPlus,
   Layers,
   Play,
@@ -42,6 +43,7 @@ interface StartpageViewProps {
   onDuplicateCollection: (colId: string) => void;
   onMoveCollectionToWorkspace: (colId: string, targetWorkspaceId: string) => void;
   onOpenImportTabs: (colId?: string) => void;
+  onOpenImportBrowserBookmarks: () => void;
   onAddBookmark: (
     colId: string,
     input: { title: string; url: string; favicon?: string; note?: string; tags?: string[] },
@@ -188,6 +190,7 @@ export const StartpageView: React.FC<StartpageViewProps> = ({
   onDuplicateCollection,
   onMoveCollectionToWorkspace,
   onOpenImportTabs,
+  onOpenImportBrowserBookmarks,
   onAddBookmark,
   onUpdateBookmark,
   onRemoveBookmark,
@@ -388,6 +391,16 @@ export const StartpageView: React.FC<StartpageViewProps> = ({
           >
             <Layers className="w-3.5 h-3.5" style={{ color: 'var(--dy-accent-2)' }} />
             <span>+ From Open Tabs</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenImportBrowserBookmarks}
+            className="dy-btn-secondary text-xs px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer"
+            title="Import all browser bookmark folders & links into Dockyard"
+          >
+            <FolderDown className="w-3.5 h-3.5" style={{ color: 'var(--dy-accent)' }} />
+            <span>+ Browser Bookmarks</span>
           </button>
 
           <button

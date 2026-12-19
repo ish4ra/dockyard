@@ -299,10 +299,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleImportBrowserBookmarks = async () => {
     try {
-      const summary = await importNativeBrowserBookmarks(activeWorkspaceId);
+      const summary = await importNativeBrowserBookmarks(activeWorkspaceId, {
+        mode: 'new-page',
+        pageName: 'Browser Bookmarks',
+        dedupe: true,
+      });
       await onReload();
+      const skippedPart =
+        summary.bookmarksSkipped && summary.bookmarksSkipped > 0
+          ? ` (${summary.bookmarksSkipped} already saved)`
+          : '';
       onNotify(
-        `Imported ${summary.bookmarksImported} browser bookmarks into ${summary.collectionsImported} collections`,
+        summary.bookmarksImported === 0 && summary.bookmarksSkipped
+          ? `All ${summary.bookmarksSkipped} browser bookmarks are already saved in Dockyard`
+          : `Saved ${summary.bookmarksImported} browser bookmark(s) across ${summary.collectionsImported} folder(s)${skippedPart}`,
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Browser bookmarks import failed');
