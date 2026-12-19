@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FolderPlus, Layers, Pin, Search, Sparkles, X } from 'lucide-react';
+import { BookmarkPlus, FolderPlus, Layers, Pin, Search, X } from 'lucide-react';
 import { closeBrowserTabs, getHostname } from '@/lib/browser-api';
 import { DockyardCheckbox } from '@/components/ui/DockyardCheckbox';
 import { DockyardSelect, type DockyardSelectOption } from '@/components/ui/DockyardSelect';
@@ -451,7 +451,7 @@ export const ImportOpenTabsModal: React.FC<ImportOpenTabsModalProps> = ({
                 disabled={busy || selectedIds.size === 0 || (targetMode === 'existing' && !targetColId)}
                 className="dy-btn-primary px-4 py-1.5 flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
-                <Sparkles className="w-3.5 h-3.5" />
+                <BookmarkPlus className="w-3.5 h-3.5" />
                 <span>
                   {busy
                     ? 'Saving...'

@@ -8,7 +8,6 @@ import {
   Pin,
   RotateCcw,
   Search,
-  Sparkles,
   Trash2,
   Upload,
   X,
@@ -332,7 +331,7 @@ export const SessionsDrawer: React.FC<SessionsDrawerProps> = ({
                       onClick={() => handleRestore(sess, 'new-windows', defaultLazy)}
                       className="dy-btn-primary text-xs px-2.5 py-1 flex items-center gap-1 cursor-pointer"
                     >
-                      <Sparkles className="w-3 h-3" />
+                      <RotateCcw className="w-3 h-3" />
                       <span>
                         {selectedCount > 0
                           ? `Restore ${selectedCount} Selected`

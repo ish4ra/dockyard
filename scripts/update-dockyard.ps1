@@ -15,8 +15,11 @@
 #>
 param(
   [string]$TargetDir = (Join-Path $env:LOCALAPPDATA "Dockyard-Extension"),
+  [string]$BackupDir = (Join-Path $env:LOCALAPPDATA "Dockyard-Extension-Backups"),
   [switch]$FromRepo,
-  [switch]$CreateShortcut
+  [switch]$CreateShortcut,
+  [switch]$ListBackups,
+  [switch]$Rollback
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,6 +29,35 @@ $CacheRepoDir = Join-Path $env:LOCALAPPDATA "Dockyard-Src"
 
 function Write-Info([string]$Msg) {
   Write-Host "[Dockyard] $Msg" -ForegroundColor Cyan
+}
+
+if ($ListBackups) {
+  if (-not (Test-Path $BackupDir)) {
+    Write-Info "No version backups found in $BackupDir yet."
+    exit 0
+  }
+  $Items = Get-ChildItem -Path $BackupDir -Directory | Sort-Object LastWriteTime -Descending
+  if (-not $Items) {
+    Write-Info "No version backups found in $BackupDir yet."
+    exit 0
+  }
+  Write-Info "Archived Dockyard versions in $BackupDir:"
+  foreach ($Item in $Items) { Write-Host "  - $($Item.Name)" }
+  exit 0
+}
+
+if ($Rollback) {
+  if (-not (Test-Path $BackupDir)) { throw "No backup directory found at $BackupDir." }
+  $Latest = Get-ChildItem -Path $BackupDir -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  if (-not $Latest -or -not (Test-Path (Join-Path $Latest.FullName "manifest.json"))) {
+    throw "No valid backup with manifest.json found in $BackupDir."
+  }
+  Write-Info "Rolling back $TargetDir to backup: $($Latest.Name)..."
+  New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
+  Get-ChildItem -Path $TargetDir -Force | Remove-Item -Recurse -Force
+  Copy-Item -Path (Join-Path $Latest.FullName "*") -Destination $TargetDir -Recurse -Force
+  Write-Info "Restored $($Latest.Name)! Open chrome://extensions and click Reload on Dockyard."
+  exit 0
 }
 
 $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("dockyard-update-" + [System.Guid]::NewGuid().ToString("N"))
@@ -111,6 +143,16 @@ try {
   }
 
   $IsFirstInstall = -not (Test-Path (Join-Path $TargetDir "manifest.json"))
+  if (-not $IsFirstInstall) {
+    $PrevManifest = Get-Content (Join-Path $TargetDir "manifest.json") -Raw | ConvertFrom-Json
+    $PrevVersion = if ($PrevManifest.version) { $PrevManifest.version } else { "unknown" }
+    $Stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+    $BackupPath = Join-Path $BackupDir ("v" + $PrevVersion + "_" + $Stamp)
+    New-Item -ItemType Directory -Path $BackupPath -Force | Out-Null
+    Copy-Item -Path (Join-Path $TargetDir "*") -Destination $BackupPath -Recurse -Force
+    Write-Info "Archived previous version (v$PrevVersion) to: $BackupPath"
+  }
+
   New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
 
   # Cleanly replace contents in-place so Chrome/Edge keep the exact Extension ID & local IndexedDB data

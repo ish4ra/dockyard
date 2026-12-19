@@ -13,25 +13,34 @@ set -euo pipefail
 REPO_OWNER="ish4ra"
 REPO_NAME="dockyard"
 TARGET_DIR="${DOCKYARD_DIR:-$HOME/Dockyard-Extension}"
+BACKUP_DIR="${DOCKYARD_BACKUP_DIR:-$HOME/Dockyard-Extension-Backups}"
 CACHE_REPO_DIR="${DOCKYARD_CACHE_DIR:-$HOME/.cache/dockyard-src}"
 MODE="auto" # auto | release | repo
 INSTALL_SHORTCUT=0
+DO_ROLLBACK=0
+LIST_BACKUPS=0
 
 for arg in "$@"; do
   case "$arg" in
     --from-repo) MODE="repo" ;;
     --from-release) MODE="release" ;;
     --install-shortcut) INSTALL_SHORTCUT=1 ;;
+    --rollback) DO_ROLLBACK=1 ;;
+    --list-backups) LIST_BACKUPS=1 ;;
     --dir=*) TARGET_DIR="${arg#*=}" ;;
+    --backup-dir=*) BACKUP_DIR="${arg#*=}" ;;
     -h|--help)
       cat <<EOF
 Dockyard Updater (macOS / Linux)
 
 Options:
-  --dir=/path/to/dir    Target unpacked extension folder (default: ~/Dockyard-Extension)
-  --from-release        Force downloading the latest published GitHub Release zip
-  --from-repo           Force building directly from latest main branch (requires git + pnpm)
-  --install-shortcut    (macOS) Create a double-clickable "Update Dockyard.command" on Desktop
+  --dir=/path/to/dir         Target unpacked extension folder (default: ~/Dockyard-Extension)
+  --backup-dir=/path/to/dir  Folder to archive previous versions (default: ~/Dockyard-Extension-Backups)
+  --from-release             Force downloading the latest published GitHub Release zip
+  --from-repo                Force building directly from latest main branch (requires git + pnpm)
+  --install-shortcut         (macOS) Create a double-clickable "Update Dockyard.command" on Desktop
+  --list-backups             List archived previous Dockyard versions
+  --rollback                 Restore the most recent archived Dockyard version in place
 EOF
       exit 0
       ;;
@@ -41,6 +50,38 @@ done
 log() { printf '\033[1;36m[Dockyard]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[Dockyard]\033[0m %s\n' "$*"; }
 err() { printf '\033[1;31m[Dockyard]\033[0m %s\n' "$*" >&2; }
+
+if [ "$LIST_BACKUPS" -eq 1 ]; then
+  if [ ! -d "$BACKUP_DIR" ] || [ -z "$(ls -A "$BACKUP_DIR" 2>/dev/null)" ]; then
+    log "No version backups found in $BACKUP_DIR yet."
+    exit 0
+  fi
+  log "Archived Dockyard versions in $BACKUP_DIR:"
+  ls -1t "$BACKUP_DIR" | sed 's/^/  - /'
+  exit 0
+fi
+
+if [ "$DO_ROLLBACK" -eq 1 ]; then
+  if [ ! -d "$BACKUP_DIR" ]; then
+    err "No backup directory found at $BACKUP_DIR."
+    exit 1
+  fi
+  LATEST_BACKUP="$(ls -1t "$BACKUP_DIR" | head -n1 || true)"
+  if [ -z "$LATEST_BACKUP" ] || [ ! -f "$BACKUP_DIR/$LATEST_BACKUP/manifest.json" ]; then
+    err "No valid backup with manifest.json found in $BACKUP_DIR."
+    exit 1
+  fi
+  log "Rolling back $TARGET_DIR to backup: $LATEST_BACKUP..."
+  mkdir -p "$TARGET_DIR"
+  if command -v rsync >/dev/null 2>&1; then
+    rsync -a --delete "$BACKUP_DIR/$LATEST_BACKUP/" "$TARGET_DIR/"
+  else
+    find "$TARGET_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+    cp -R "$BACKUP_DIR/$LATEST_BACKUP/." "$TARGET_DIR/"
+  fi
+  log "Restored $LATEST_BACKUP! Open chrome://extensions and click Reload (↻) on Dockyard."
+  exit 0
+fi
 
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dockyard-update.XXXXXX")"
 cleanup() { rm -rf "$TMP_DIR"; }
@@ -168,8 +209,16 @@ if [ ! -f "$STAGING_DIR/manifest.json" ]; then
 fi
 
 IS_FIRST_INSTALL=0
+BACKUP_PATH=""
 if [ ! -f "$TARGET_DIR/manifest.json" ]; then
   IS_FIRST_INSTALL=1
+else
+  PREV_VERSION="$(grep -o '"version"[[:space:]]*:[[:space:]]*"[^"]*"' "$TARGET_DIR/manifest.json" | head -n1 | sed -E 's/.*"([^"]+)"/\1/' || echo "unknown")"
+  STAMP="$(date +%Y%m%d-%H%M%S)"
+  BACKUP_PATH="$BACKUP_DIR/v${PREV_VERSION}_${STAMP}"
+  mkdir -p "$BACKUP_PATH"
+  cp -R "$TARGET_DIR/." "$BACKUP_PATH/"
+  log "Archived previous version (v${PREV_VERSION}) to: $BACKUP_PATH"
 fi
 
 mkdir -p "$TARGET_DIR"

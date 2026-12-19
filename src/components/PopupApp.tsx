@@ -12,7 +12,6 @@ import {
   Plus,
   RotateCcw,
   Search,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { useDockyardStore } from '@/store/useDockyardStore';
@@ -957,7 +956,7 @@ export const PopupApp: React.FC = () => {
               onClick={handleSaveSelectedOpenTabs}
               className="w-full dy-btn-primary py-2 px-3 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <BookmarkPlus className="w-3.5 h-3.5" />
               <span>
                 {creatingBlock && newBlockTitle.trim()
                   ? `Create "${newBlockTitle.trim()}" & Save ${selectedTabIds.size} Tab(s)`
