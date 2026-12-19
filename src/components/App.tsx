@@ -15,6 +15,7 @@ import { SaveSessionModal } from '@/components/SaveSessionModal';
 import { CommandPalette } from '@/components/CommandPalette';
 import { SettingsModal, type SettingsTab } from '@/components/SettingsModal';
 import { ImportOpenTabsModal } from '@/components/ImportOpenTabsModal';
+import { ImportBrowserBookmarksModal } from '@/components/ImportBrowserBookmarksModal';
 
 export const App: React.FC = () => {
   const store = useDockyardStore();
@@ -27,6 +28,7 @@ export const App: React.FC = () => {
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [importTabsOpen, setImportTabsOpen] = useState(false);
   const [importTabsTargetColId, setImportTabsTargetColId] = useState<string | undefined>(undefined);
+  const [importBrowserBmOpen, setImportBrowserBmOpen] = useState(false);
 
   // Passive 12h-cached GitHub Releases check ONLY for unpacked installs (store installs auto-update natively)
   useEffect(() => {
@@ -200,6 +202,7 @@ export const App: React.FC = () => {
               onDuplicateCollection={store.duplicateCollection}
               onMoveCollectionToWorkspace={store.moveCollectionToWorkspace}
               onOpenImportTabs={openImportTabsModal}
+              onOpenImportBrowserBookmarks={() => setImportBrowserBmOpen(true)}
               onAddBookmark={store.addBookmarkToCollection}
               onUpdateBookmark={store.updateBookmark}
               onRemoveBookmark={store.removeBookmark}
@@ -288,6 +291,19 @@ export const App: React.FC = () => {
         onCreateCollection={store.addCollection}
         onAddBookmarksBatch={store.addBookmarksBatchToCollection}
         onRefreshTabs={store.refreshOpenTabs}
+        onNotify={store.notify}
+      />
+
+      <ImportBrowserBookmarksModal
+        open={importBrowserBmOpen}
+        onClose={() => setImportBrowserBmOpen(false)}
+        activeWorkspaceId={activeWorkspace?.id || 'ws_home'}
+        activeWorkspaceName={activeWorkspace?.name || 'Home'}
+        onImported={async (targetWsId, summaryMsg) => {
+          await store.reloadAll();
+          store.setActiveWorkspaceId(targetWsId);
+          store.notify(summaryMsg);
+        }}
         onNotify={store.notify}
       />
 
