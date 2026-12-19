@@ -1,6 +1,11 @@
 import { createId, db, type DockyardDB, getSettings } from '@/lib/db';
-import { getBrowserApi, isRestorableUrl } from '@/lib/browser-api';
+import {
+  getBrowserApi,
+  isRestorableUrl,
+  requestOptionalApiPermission,
+} from '@/lib/browser-api';
 import { buildSavedSession, isValidSessionObject, saveSessionValidated } from '@/lib/sessions';
+import { APP_VERSION } from '@/lib/version';
 import type {
   BookmarkCollection,
   BookmarkItem,
@@ -11,8 +16,6 @@ import type {
   UtilityWidget,
   Workspace,
 } from '@/types/schema';
-
-const APP_VERSION = '0.2.0';
 
 export function exportSessionsToJson(sessions: SavedSession[]): string {
   const envelope: DockyardSessionExportEnvelope = {
@@ -528,6 +531,13 @@ export async function importNativeBrowserBookmarks(
   targetWorkspaceId: string,
   database: DockyardDB = db,
 ): Promise<ImportSummary> {
+  const granted = await requestOptionalApiPermission('bookmarks', true);
+  if (!granted) {
+    throw new Error(
+      'Optional "bookmarks" permission was denied. Approve the browser prompt to import native bookmarks.',
+    );
+  }
+
   const api = getBrowserApi();
   if (!api?.bookmarks?.getTree) {
     throw new Error('Browser Bookmarks API is not available in this context.');

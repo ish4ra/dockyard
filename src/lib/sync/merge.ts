@@ -52,7 +52,11 @@ function mergeByIdLww<T extends { id: string; updatedAt?: number; deletedAt?: nu
   return Array.from(map.values());
 }
 
-function mergeBookmarkItems(localItems: BookmarkItem[], remoteItems: BookmarkItem[]): BookmarkItem[] {
+function mergeBookmarkItems(
+  localItems: BookmarkItem[],
+  remoteItems: BookmarkItem[],
+  preferRemoteOrder: boolean,
+): BookmarkItem[] {
   const map = new Map<string, BookmarkItem>();
   for (const item of localItems) {
     map.set(item.id, item);
@@ -69,7 +73,23 @@ function mergeBookmarkItems(localItems: BookmarkItem[], remoteItems: BookmarkIte
       map.set(remote.id, remote);
     }
   }
-  return Array.from(map.values()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
+  // Preserve manual drag-and-drop order from the newer collection, then append items only in the other side
+  const primaryList = preferRemoteOrder ? remoteItems : localItems;
+  const secondaryList = preferRemoteOrder ? localItems : remoteItems;
+  const ordered: BookmarkItem[] = [];
+  const emitted = new Set<string>();
+
+  for (const item of [...primaryList, ...secondaryList]) {
+    if (emitted.has(item.id)) continue;
+    const resolved = map.get(item.id);
+    if (resolved) {
+      ordered.push(resolved);
+      emitted.add(item.id);
+    }
+  }
+
+  return ordered;
 }
 
 function mergeCollections(
@@ -102,10 +122,11 @@ function mergeCollections(
     }
 
     // Both active: merge metadata by LWW and union-merge individual bookmark items with tombstones
-    const winnerMeta = remoteTs > localTs ? remote : local;
+    const preferRemote = remoteTs > localTs;
+    const winnerMeta = preferRemote ? remote : local;
     map.set(remote.id, {
       ...winnerMeta,
-      items: mergeBookmarkItems(local.items ?? [], remote.items ?? []),
+      items: mergeBookmarkItems(local.items ?? [], remote.items ?? [], preferRemote),
       updatedAt: Math.max(local.updatedAt, remote.updatedAt),
     });
   }

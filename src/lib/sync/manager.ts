@@ -5,7 +5,7 @@ import {
   getSettings,
   updateSettings,
 } from '@/lib/db';
-import { captureBrowserWindows, requestOriginHostPermission } from '@/lib/browser-api';
+import { captureBrowserWindows, requestOriginsHostPermissions } from '@/lib/browser-api';
 import { countTabsInWindows } from '@/lib/sessions';
 import { decryptSyncText, encryptSyncText } from '@/lib/sync/crypto';
 import { mergeDockyardSnapshots, type MergeStats } from '@/lib/sync/merge';
@@ -21,9 +21,8 @@ import {
   pushToGoogleDrive,
   testGoogleDriveConnection,
 } from '@/lib/sync/google-drive';
+import { APP_VERSION } from '@/lib/version';
 import type { DeviceSnapshot, DockyardFullBackupEnvelope, DockyardSettings } from '@/types/schema';
-
-const APP_VERSION = '0.2.0';
 
 export async function captureCurrentDeviceHeartbeat(
   database: DockyardDB = db,
@@ -78,16 +77,22 @@ async function buildSyncPayloadEnvelope(database: DockyardDB): Promise<DockyardF
   };
 }
 
-async function ensureProviderHostPermission(settings: DockyardSettings): Promise<boolean> {
+async function ensureProviderHostPermission(
+  settings: DockyardSettings,
+  interactive = true,
+): Promise<boolean> {
   const { activeProvider, webdav } = settings.sync;
   if (activeProvider === 'github-gist') {
-    return requestOriginHostPermission('https://api.github.com/');
+    return requestOriginsHostPermissions(
+      ['https://api.github.com/', 'https://gist.githubusercontent.com/'],
+      interactive,
+    );
   }
   if (activeProvider === 'google-drive') {
-    return requestOriginHostPermission('https://www.googleapis.com/');
+    return requestOriginsHostPermissions(['https://www.googleapis.com/'], interactive);
   }
   if (activeProvider === 'webdav' && webdav.url.trim()) {
-    return requestOriginHostPermission(webdav.url.trim());
+    return requestOriginsHostPermissions([webdav.url.trim()], interactive);
   }
   return false;
 }
@@ -225,6 +230,7 @@ async function pushRawToProvider(
 export async function syncNowBiDirectional(
   passphrase = '',
   database: DockyardDB = db,
+  options: { interactive?: boolean } = {},
 ): Promise<{ message: string; stats: MergeStats; syncedAt: number }> {
   const settings = await getSettings(database);
   const { activeProvider, encryptPayload } = settings.sync;
@@ -236,7 +242,7 @@ export async function syncNowBiDirectional(
     throw new Error('Encryption is enabled — enter your sync passphrase to sync.');
   }
 
-  const granted = await ensureProviderHostPermission(settings);
+  const granted = await ensureProviderHostPermission(settings, options.interactive ?? true);
   if (!granted) {
     throw new Error('Host permission for your sync provider was denied.');
   }

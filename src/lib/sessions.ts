@@ -181,12 +181,13 @@ export async function runAutoSaveSnapshot(
 
   const fingerprint = await computeSessionFingerprint(windows);
 
-  // Deduplicate: skip if the newest auto-save already matches current open tabs
-  const autoSessions = await database.sessions
-    .where('kind')
-    .anyOf('auto-interval', 'auto-window-close')
-    .reverse()
-    .sortBy('createdAt');
+  // Deduplicate: skip if the newest active auto-save already matches current open tabs
+  const autoSessions = (
+    await database.sessions
+      .where('kind')
+      .anyOf('auto-interval', 'auto-window-close')
+      .sortBy('createdAt')
+  ).filter((s) => !s.deletedAt);
 
   if (autoSessions.length > 0 && autoSessions[autoSessions.length - 1].fingerprint === fingerprint) {
     return null;
@@ -200,13 +201,17 @@ export async function runAutoSaveSnapshot(
   });
   if (!session) return null;
 
+  session.originDeviceName = settings.deviceName;
+  session.originBrowser = detectBrowserKind();
   await saveSessionValidated(session, database);
 
-  // Enforce retention policy for auto-saved snapshots
-  const updatedAuto = await database.sessions
-    .where('kind')
-    .anyOf('auto-interval', 'auto-window-close')
-    .sortBy('createdAt');
+  // Enforce retention policy for active auto-saved snapshots
+  const updatedAuto = (
+    await database.sessions
+      .where('kind')
+      .anyOf('auto-interval', 'auto-window-close')
+      .sortBy('createdAt')
+  ).filter((s) => !s.deletedAt);
 
   const maxKeep = Math.max(5, settings.autoSaveRetention || 40);
   if (updatedAuto.length > maxKeep) {

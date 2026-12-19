@@ -40,6 +40,7 @@ import {
   hasSessionStorageSupport,
   setSessionPassphrase,
 } from '@/lib/sync/session-key';
+import { APP_VERSION } from '@/lib/version';
 import type {
   DockyardSettings,
   SavedSession,
@@ -94,7 +95,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         if (cached && !passphrase) setPassphrase(cached);
       })
       .catch(() => {});
-  }, [open]);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -262,8 +268,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs"
+      onClick={onClose}
+    >
       <div
+        onClick={(e) => e.stopPropagation()}
         className="w-full max-w-3xl max-h-[88vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden"
         style={{ background: 'var(--dy-card-solid)', borderColor: 'var(--dy-border)' }}
       >
@@ -273,7 +283,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           style={{ borderColor: 'var(--dy-border)', background: 'var(--dy-surface)' }}
         >
           <div>
-            <h2 className="text-sm font-bold">Dockyard Settings · v0.2</h2>
+            <h2 className="text-sm font-bold">Dockyard Settings · v{APP_VERSION}</h2>
             <p className="text-xs" style={{ color: 'var(--dy-muted)' }}>
               Themes, UI Styles, Auto-Save Sessions, Cross-Device Pairing & Zero-Server Sync
             </p>
