@@ -2,13 +2,18 @@ import React, { useEffect, useState } from 'react';
 import { useDockyardStore } from '@/store/useDockyardStore';
 import { sanitizeWallpaperUrl } from '@/lib/browser-api';
 import { restoreSessionById } from '@/lib/sessions';
+import {
+  checkForGitHubUpdate,
+  detectInstallChannel,
+  type UpdateCheckResult,
+} from '@/lib/updater';
 import { Header } from '@/components/Header';
 import { StartpageView } from '@/components/StartpageView';
 import { TobyView } from '@/components/TobyView';
 import { SessionsDrawer } from '@/components/SessionsDrawer';
 import { SaveSessionModal } from '@/components/SaveSessionModal';
 import { CommandPalette } from '@/components/CommandPalette';
-import { SettingsModal } from '@/components/SettingsModal';
+import { SettingsModal, type SettingsTab } from '@/components/SettingsModal';
 import { ImportOpenTabsModal } from '@/components/ImportOpenTabsModal';
 
 export const App: React.FC = () => {
@@ -18,8 +23,24 @@ export const App: React.FC = () => {
   const [saveSelectedTabIds, setSaveSelectedTabIds] = useState<number[] | undefined>(undefined);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('appearance');
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [importTabsOpen, setImportTabsOpen] = useState(false);
   const [importTabsTargetColId, setImportTabsTargetColId] = useState<string | undefined>(undefined);
+
+  // Passive 12h-cached GitHub Releases check ONLY for unpacked installs (store installs auto-update natively)
+  useEffect(() => {
+    if (detectInstallChannel() !== 'unpacked') return;
+    let active = true;
+    checkForGitHubUpdate()
+      .then((res) => {
+        if (active) setUpdateInfo(res);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Global keyboard shortcuts: Ctrl/Cmd+K (Command Palette) & Alt+Shift+S (Save Session)
   useEffect(() => {
@@ -98,13 +119,25 @@ export const App: React.FC = () => {
           }
           totalOpenTabs={store.totalOpenTabs}
           sessionsCount={store.sessions.length}
+          availableUpdateVersion={
+            updateInfo?.hasUpdate && !updateInfo.isStoreManaged
+              ? updateInfo.latestVersion
+              : undefined
+          }
+          onOpenUpdates={() => {
+            setSettingsInitialTab('updates');
+            setSettingsOpen(true);
+          }}
           onOpenSaveSession={() => {
             setSaveSelectedTabIds(undefined);
             setSaveModalOpen(true);
           }}
           onOpenSessionsDrawer={() => setSessionsDrawerOpen(true)}
           onOpenCommandPalette={() => setPaletteOpen(true)}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={() => {
+            setSettingsInitialTab('appearance');
+            setSettingsOpen(true);
+          }}
         />
 
         {/* Toast Notification with Optional 1-Click Undo */}
@@ -271,10 +304,13 @@ export const App: React.FC = () => {
 
       <SettingsModal
         open={settingsOpen}
+        initialTab={settingsInitialTab}
         onClose={() => setSettingsOpen(false)}
         settings={store.settings}
         sessions={store.sessions}
         activeWorkspaceId={activeWorkspace?.id || 'ws_home'}
+        updateInfo={updateInfo}
+        onUpdateInfoChange={setUpdateInfo}
         onPatchSettings={store.patchSettings}
         onReload={store.reloadAll}
         onNotify={store.notify}

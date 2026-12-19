@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Anchor,
   Archive,
+  ArrowUpCircle,
   Columns3,
   LayoutGrid,
   Plus,
@@ -25,6 +26,8 @@ interface HeaderProps {
   onToggleScheme: () => void;
   totalOpenTabs: number;
   sessionsCount: number;
+  availableUpdateVersion?: string;
+  onOpenUpdates?: () => void;
   onOpenSaveSession: () => void;
   onOpenSessionsDrawer: () => void;
   onOpenCommandPalette: () => void;
@@ -43,6 +46,8 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleScheme,
   totalOpenTabs,
   sessionsCount,
+  availableUpdateVersion,
+  onOpenUpdates,
   onOpenSaveSession,
   onOpenSessionsDrawer,
   onOpenCommandPalette,
@@ -276,11 +281,29 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </button>
 
+          {/* Optional Unpacked Update Pill (hidden on store-managed installs) */}
+          {availableUpdateVersion && onOpenUpdates && (
+            <button
+              type="button"
+              onClick={onOpenUpdates}
+              title={`Dockyard v${availableUpdateVersion} is available — click for 1-click update`}
+              className="text-xs px-2.5 py-1.5 rounded-lg border flex items-center gap-1.5 cursor-pointer font-medium transition hover:opacity-90"
+              style={{
+                background: 'color-mix(in srgb, var(--dy-accent-2) 16%, var(--dy-surface))',
+                borderColor: 'var(--dy-accent-2)',
+                color: 'var(--dy-accent-2)',
+              }}
+            >
+              <ArrowUpCircle className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">v{availableUpdateVersion}</span>
+            </button>
+          )}
+
           {/* Settings */}
           <button
             type="button"
             onClick={onOpenSettings}
-            title="Themes, Styles, Sync & Import/Export"
+            title="Themes, Styles, Sync, Import/Export & Updates"
             className="dy-btn-secondary p-1.5 cursor-pointer"
           >
             <Settings className="w-4 h-4" style={{ color: 'var(--dy-muted)' }} />

@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowUpCircle,
+  CheckCircle2,
   Cloud,
   Copy,
   Download,
+  ExternalLink,
   FolderSync,
   HardDrive,
   KeyRound,
@@ -12,6 +15,7 @@ import {
   QrCode,
   RefreshCw,
   ShieldCheck,
+  Terminal,
   Unlock,
   Upload,
   X,
@@ -40,6 +44,17 @@ import {
   hasSessionStorageSupport,
   setSessionPassphrase,
 } from '@/lib/sync/session-key';
+import {
+  checkForGitHubUpdate,
+  detectInstallChannel,
+  getInstalledVersion,
+  MAC_SHORTCUT_CMD,
+  MAC_UPDATE_CMD,
+  RELEASES_PAGE_URL,
+  WIN_SHORTCUT_CMD,
+  WIN_UPDATE_CMD,
+  type UpdateCheckResult,
+} from '@/lib/updater';
 import { APP_VERSION } from '@/lib/version';
 import { DockyardCheckbox } from '@/components/ui/DockyardCheckbox';
 import type {
@@ -49,35 +64,43 @@ import type {
   ThemeId,
 } from '@/types/schema';
 
+export type SettingsTab = 'appearance' | 'sessions' | 'sync' | 'backup' | 'updates';
+
 interface SettingsModalProps {
   open: boolean;
+  initialTab?: SettingsTab;
   onClose: () => void;
   settings: DockyardSettings;
   sessions: SavedSession[];
   activeWorkspaceId: string;
+  updateInfo?: UpdateCheckResult | null;
+  onUpdateInfoChange?: (info: UpdateCheckResult) => void;
   onPatchSettings: (patch: Partial<DockyardSettings>) => Promise<DockyardSettings>;
   onReload: () => Promise<void>;
   onNotify: (msg: string) => void;
 }
 
-type SettingsTab = 'appearance' | 'sessions' | 'sync' | 'backup';
-
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
+  initialTab = 'appearance',
   onClose,
   settings,
   sessions,
   activeWorkspaceId,
+  updateInfo = null,
+  onUpdateInfoChange,
   onPatchSettings,
   onReload,
   onNotify,
 }) => {
-  const [tab, setTab] = useState<SettingsTab>('appearance');
+  const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [passphrase, setPassphrase] = useState('');
   const [keepUnlockedSession, setKeepUnlockedSession] = useState(true);
   const [sessionUnlocked, setSessionUnlocked] = useState(false);
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [localUpdateInfo, setLocalUpdateInfo] = useState<UpdateCheckResult | null>(updateInfo);
 
   // Device Pairing states
   const [genPin, setGenPin] = useState('');
@@ -89,7 +112,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    setLocalUpdateInfo(updateInfo);
+  }, [updateInfo]);
+
+  useEffect(() => {
     if (!open) return;
+    setTab(initialTab);
     getSessionPassphrase()
       .then((cached) => {
         setSessionUnlocked(Boolean(cached));
@@ -101,9 +129,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  }, [open, initialTab, onClose]);
 
   if (!open) return null;
+
+  const activeUpdateInfo = localUpdateInfo ?? updateInfo;
+  const installChannel = activeUpdateInfo?.channel ?? detectInstallChannel();
+  const installedVersion = getInstalledVersion();
+
+  const handleCheckUpdateNow = async () => {
+    setCheckingUpdate(true);
+    try {
+      const res = await checkForGitHubUpdate({ force: true });
+      setLocalUpdateInfo(res);
+      onUpdateInfoChange?.(res);
+      if (res.error) {
+        onNotify(`Update check failed: ${res.error}`);
+      } else if (res.hasUpdate) {
+        onNotify(`Dockyard v${res.latestVersion} is available!`);
+      } else if (res.noPublishedRelease) {
+        onNotify(`Running Dockyard v${res.currentVersion} (no newer public release yet)`);
+      } else {
+        onNotify(`Dockyard v${res.currentVersion} is up to date!`);
+      }
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const copyCommand = async (cmd: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(cmd);
+      onNotify(`Copied ${label}`);
+    } catch {
+      onNotify('Clipboard copy failed — select and copy manually');
+    }
+  };
 
   const updateSync = (patch: Partial<DockyardSettings['sync']>) => {
     onPatchSettings({
@@ -305,13 +366,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               ['sessions', 'Session Engine', HardDrive],
               ['sync', 'Sync & Devices', Cloud],
               ['backup', 'Import / Export', FolderSync],
+              ['updates', 'Updates', ArrowUpCircle],
             ] as const
           ).map(([id, label, Icon]) => (
             <button
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg cursor-pointer font-medium transition"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg cursor-pointer font-medium transition relative"
               style={{
                 background: tab === id ? 'var(--dy-accent)' : 'var(--dy-surface)',
                 color: tab === id ? 'var(--dy-accent-text)' : 'var(--dy-muted)',
@@ -319,6 +381,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             >
               <Icon className="w-3.5 h-3.5" />
               <span>{label}</span>
+              {id === 'updates' && activeUpdateInfo?.hasUpdate && !activeUpdateInfo.isStoreManaged && (
+                <span
+                  className="w-2 h-2 rounded-full"
+                  style={{ background: tab === id ? 'var(--dy-accent-text)' : 'var(--dy-accent-2)' }}
+                />
+              )}
             </button>
           ))}
         </div>
@@ -1002,6 +1070,207 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <span>Import Native Browser Bookmarks</span>
                   </button>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'updates' && (
+            <div className="space-y-4">
+              {/* Installed Version & Channel Card */}
+              <div className="dy-surface p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-sm">Dockyard v{installedVersion}</span>
+                    <span
+                      className="text-[10px] px-2 py-0.5 rounded-full border font-medium"
+                      style={{
+                        background: 'var(--dy-bg)',
+                        borderColor:
+                          installChannel === 'store' ? 'var(--dy-accent-2)' : 'var(--dy-border)',
+                        color:
+                          installChannel === 'store' ? 'var(--dy-accent-2)' : 'var(--dy-muted)',
+                      }}
+                    >
+                      {installChannel === 'store'
+                        ? 'Store Auto-Update'
+                        : installChannel === 'firefox'
+                          ? 'Firefox Add-on'
+                          : 'Unpacked / GitHub Release'}
+                    </span>
+                  </div>
+                  <p className="text-[11px]" style={{ color: 'var(--dy-muted)' }}>
+                    {installChannel === 'store'
+                      ? 'Managed by your browser extension store — updates install automatically in the background.'
+                      : 'Check GitHub Releases anytime or use the 1-click local updater below without losing any bookmarks, sessions, or themes.'}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={checkingUpdate}
+                  onClick={handleCheckUpdateNow}
+                  className="dy-btn-primary px-3.5 py-2 flex items-center gap-1.5 cursor-pointer disabled:opacity-55"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                  <span>{checkingUpdate ? 'Checking...' : 'Check for Updates'}</span>
+                </button>
+              </div>
+
+              {/* Update Check Result Banner */}
+              {activeUpdateInfo && (
+                <div
+                  className="p-3.5 rounded-xl border space-y-2.5"
+                  style={{
+                    background: activeUpdateInfo.hasUpdate
+                      ? 'color-mix(in srgb, var(--dy-accent-2) 10%, var(--dy-surface))'
+                      : 'var(--dy-surface)',
+                    borderColor: activeUpdateInfo.hasUpdate
+                      ? 'var(--dy-accent-2)'
+                      : 'var(--dy-border)',
+                  }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-semibold">
+                      {activeUpdateInfo.hasUpdate ? (
+                        <>
+                          <ArrowUpCircle className="w-4 h-4" style={{ color: 'var(--dy-accent-2)' }} />
+                          <span>Dockyard v{activeUpdateInfo.latestVersion} is available!</span>
+                        </>
+                      ) : activeUpdateInfo.error ? (
+                        <span style={{ color: '#F87171' }}>{activeUpdateInfo.error}</span>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="w-4 h-4" style={{ color: 'var(--dy-accent-2)' }} />
+                          <span>
+                            You are up to date (v{activeUpdateInfo.currentVersion})
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <a
+                      href={activeUpdateInfo.releaseUrl || RELEASES_PAGE_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[11px] flex items-center gap-1 hover:underline"
+                      style={{ color: 'var(--dy-accent)' }}
+                    >
+                      <span>GitHub Releases</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+
+                  {activeUpdateInfo.hasUpdate && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {activeUpdateInfo.chromeZipUrl && (
+                        <a
+                          href={activeUpdateInfo.chromeZipUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="dy-btn-primary px-3 py-1.5 inline-flex items-center gap-1.5"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Download Chrome / Edge ZIP</span>
+                        </a>
+                      )}
+                      {activeUpdateInfo.firefoxZipUrl && (
+                        <a
+                          href={activeUpdateInfo.firefoxZipUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="dy-btn-secondary px-3 py-1.5 inline-flex items-center gap-1.5"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Download Firefox ZIP</span>
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* 1-Click Unpacked Updaters (macOS/Linux + Windows) */}
+              {installChannel !== 'store' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  <div className="dy-surface p-4 space-y-2.5">
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      <Terminal className="w-3.5 h-3.5" style={{ color: 'var(--dy-accent)' }} />
+                      <span>macOS &amp; Linux · 1-Click Updater</span>
+                    </div>
+                    <p className="text-[11px]" style={{ color: 'var(--dy-muted)' }}>
+                      Updates <code className="font-mono">~/Dockyard-Extension</code> in place with SHA-256
+                      verification so Chrome keeps your Extension ID and all bookmarks/sessions.
+                    </p>
+                    <div
+                      className="p-2 rounded-lg border font-mono text-[10px] break-all"
+                      style={{ background: 'var(--dy-bg)', borderColor: 'var(--dy-border)' }}
+                    >
+                      {MAC_UPDATE_CMD}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => copyCommand(MAC_UPDATE_CMD, 'macOS/Linux update command')}
+                        className="dy-btn-primary px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>Copy Update Command</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyCommand(MAC_SHORTCUT_CMD, 'macOS Desktop double-click shortcut setup')
+                        }
+                        className="dy-btn-secondary px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>+ macOS Desktop Icon</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="dy-surface p-4 space-y-2.5">
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      <Terminal className="w-3.5 h-3.5" style={{ color: 'var(--dy-accent-2)' }} />
+                      <span>Windows PowerShell · 1-Click Updater</span>
+                    </div>
+                    <p className="text-[11px]" style={{ color: 'var(--dy-muted)' }}>
+                      Updates <code className="font-mono">%LOCALAPPDATA%\Dockyard-Extension</code> in place
+                      with SHA-256 verification — zero data loss.
+                    </p>
+                    <div
+                      className="p-2 rounded-lg border font-mono text-[10px] break-all"
+                      style={{ background: 'var(--dy-bg)', borderColor: 'var(--dy-border)' }}
+                    >
+                      {WIN_UPDATE_CMD}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => copyCommand(WIN_UPDATE_CMD, 'Windows PowerShell update command')}
+                        className="dy-btn-primary px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>Copy PowerShell Command</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyCommand(WIN_SHORTCUT_CMD, 'Windows Desktop shortcut setup command')
+                        }
+                        className="dy-btn-secondary px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>+ Windows Desktop Icon</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="text-[11px] px-1" style={{ color: 'var(--dy-muted)' }}>
+                Tip: After running the local updater, open <code className="font-mono">chrome://extensions</code> and
+                click the Reload icon (↻) on Dockyard — no need to remove or re-add the extension. Once installed via
+                Chrome Web Store, Edge Add-ons, or Firefox AMO, updates happen silently in the background.
               </div>
             </div>
           )}
