@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Anchor, X } from 'lucide-react';
 import { captureAndSaveSession, formatDefaultSessionName } from '@/lib/sessions';
+import { DockyardCheckbox } from '@/components/ui/DockyardCheckbox';
 
 interface SaveSessionModalProps {
   open: boolean;
@@ -169,24 +170,20 @@ export const SaveSessionModal: React.FC<SaveSessionModalProps> = ({
           />
         </div>
 
-        <div className="space-y-2 pt-1 text-xs">
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={closeAfterSave}
-              onChange={(e) => setCloseAfterSave(e.target.checked)}
-            />
-            <span>Close captured tabs after saving (clean workspace)</span>
-          </label>
+        <div className="space-y-2.5 pt-1 text-xs">
+          <DockyardCheckbox
+            checked={closeAfterSave}
+            onChange={setCloseAfterSave}
+            label="Close captured tabs after saving (clean workspace)"
+          />
           {closeAfterSave && (
-            <label className="flex items-center gap-2 cursor-pointer pl-5" style={{ color: 'var(--dy-muted)' }}>
-              <input
-                type="checkbox"
+            <div className="pl-5" style={{ color: 'var(--dy-muted)' }}>
+              <DockyardCheckbox
                 checked={excludePinned}
-                onChange={(e) => setExcludePinned(e.target.checked)}
+                onChange={setExcludePinned}
+                label="Keep pinned tabs open"
               />
-              <span>Keep pinned tabs open</span>
-            </label>
+            </div>
           )}
         </div>
 

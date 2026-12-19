@@ -20,7 +20,9 @@ import {
   triggerFileDownload,
 } from '@/lib/import-export';
 import { convertSessionToCollection, restoreSessionById } from '@/lib/sessions';
-import { getFaviconUrl, getHostname } from '@/lib/browser-api';
+import { getHostname } from '@/lib/browser-api';
+import { DockyardCheckbox } from '@/components/ui/DockyardCheckbox';
+import { FaviconImg } from '@/components/ui/FaviconImg';
 import type { SavedSession, Workspace } from '@/types/schema';
 
 interface SessionsDrawerProps {
@@ -409,29 +411,17 @@ export const SessionsDrawer: React.FC<SessionsDrawerProps> = ({
                             </div>
                             {win.tabs.map((tab, tIdx) => {
                               const grp = tab.groupId !== undefined ? groupMap.get(tab.groupId) : undefined;
-                              const fav = getFaviconUrl(tab.url, tab.favIconUrl);
                               const isChecked = selectedSet?.has(tab.url) ?? false;
                               return (
                                 <div
                                   key={`${wIdx}_${tIdx}`}
                                   className="flex items-center gap-2 px-2 py-1 rounded-md hover:bg-[var(--dy-surface)] text-xs"
                                 >
-                                  <input
-                                    type="checkbox"
+                                  <DockyardCheckbox
                                     checked={isChecked}
                                     onChange={() => toggleTabSelect(sess.id, tab.url)}
-                                    className="cursor-pointer"
                                   />
-                                  {fav && (
-                                    <img
-                                      src={fav}
-                                      alt=""
-                                      className="w-3.5 h-3.5 rounded-sm shrink-0"
-                                      onError={(e) => {
-                                        (e.currentTarget as HTMLImageElement).style.display = 'none';
-                                      }}
-                                    />
-                                  )}
+                                  <FaviconImg url={tab.url} cachedFavicon={tab.favIconUrl} sizeClass="w-3.5 h-3.5" />
                                   <a
                                     href={tab.url}
                                     target="_blank"

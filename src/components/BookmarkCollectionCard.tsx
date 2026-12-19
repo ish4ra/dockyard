@@ -1,11 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowRightLeft,
   ArrowUpDown,
   ChevronDown,
   ChevronRight,
+  Copy,
   CopyCheck,
+  CopyPlus,
   ExternalLink,
   GripVertical,
+  Layers,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -13,17 +17,25 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { getFaviconUrl, getHostname, openUrlsBatch } from '@/lib/browser-api';
+import { getHostname, openUrlsBatch } from '@/lib/browser-api';
 import {
   DND_MIME_BOOKMARK,
   DND_MIME_COLLECTION,
   type BookmarkDragPayload,
   type CollectionDragPayload,
 } from '@/lib/dnd';
-import type { BookmarkCollection, BookmarkDisplayLayout, BookmarkItem } from '@/types/schema';
+import { FaviconImg } from '@/components/ui/FaviconImg';
+import type {
+  BookmarkCollection,
+  BookmarkDisplayLayout,
+  BookmarkItem,
+  IconSize,
+  Workspace,
+} from '@/types/schema';
 
 interface BookmarkCollectionCardProps {
   collection: BookmarkCollection;
+  workspaces?: Workspace[];
   compactMeta?: boolean;
   defaultLazy: boolean;
   onAddBookmark: (
@@ -44,6 +56,9 @@ interface BookmarkCollectionCardProps {
   ) => Promise<void> | void;
   onUpdateCollection: (colId: string, patch: Partial<BookmarkCollection>) => void;
   onDeleteCollection: (colId: string) => void;
+  onDuplicateCollection?: (colId: string) => void;
+  onMoveCollectionToWorkspace?: (colId: string, targetWorkspaceId: string) => void;
+  onOpenImportTabs?: (colId: string) => void;
   onReorderCollection?: (workspaceId: string, sourceColId: string, targetColId: string) => void;
   onSortItems: (colId: string, by: 'title-asc' | 'newest' | 'dedupe') => void;
   onDropOpenTab?: (colId: string, payload: { title: string; url: string; favIconUrl?: string; tabId?: number }) => void;
@@ -55,6 +70,13 @@ const LAYOUT_OPTIONS: Array<{ id: BookmarkDisplayLayout; label: string }> = [
   { id: 'icons', label: 'Icons' },
   { id: 'tiles', label: 'Tiles' },
   { id: 'cloud', label: 'Cloud' },
+];
+
+const ICON_SIZE_OPTIONS: Array<{ id: IconSize; label: string }> = [
+  { id: 'sm', label: 'S' },
+  { id: 'md', label: 'M' },
+  { id: 'lg', label: 'L' },
+  { id: 'none', label: 'Off' },
 ];
 
 const ACCENT_SWATCHES = [
@@ -70,6 +92,7 @@ const ACCENT_SWATCHES = [
 
 export const BookmarkCollectionCard: React.FC<BookmarkCollectionCardProps> = ({
   collection,
+  workspaces,
   compactMeta,
   defaultLazy,
   onAddBookmark,
@@ -78,6 +101,9 @@ export const BookmarkCollectionCard: React.FC<BookmarkCollectionCardProps> = ({
   onMoveBookmark,
   onUpdateCollection,
   onDeleteCollection,
+  onDuplicateCollection,
+  onMoveCollectionToWorkspace,
+  onOpenImportTabs,
   onReorderCollection,
   onSortItems,
   onDropOpenTab,
@@ -266,31 +292,18 @@ export const BookmarkCollectionCard: React.FC<BookmarkCollectionCardProps> = ({
     }
   };
 
-  const renderFavicon = (bmUrl: string, fav?: string, sizeClass = 'w-4 h-4') => {
-    const src = getFaviconUrl(bmUrl, fav);
-    const letter = (getHostname(bmUrl)[0] || '?').toUpperCase();
-    if (!src) {
-      return (
-        <span
-          className={`${sizeClass} rounded flex items-center justify-center text-[10px] font-bold shrink-0`}
-          style={{ background: 'var(--dy-surface)', color: 'var(--dy-accent)' }}
-        >
-          {letter}
-        </span>
-      );
-    }
-    return (
-      <img
-        src={src}
-        alt=""
-        loading="lazy"
-        className={`${sizeClass} rounded-sm shrink-0 object-contain`}
-        onError={(e) => {
-          (e.currentTarget as HTMLImageElement).style.display = 'none';
-        }}
-      />
-    );
+  const renderFavicon = (bmUrl: string, fav?: string, fallbackSizeClass = 'w-4 h-4') => {
+    if (collection.iconSize === 'none') return null;
+    const sizeClass =
+      collection.iconSize === 'lg'
+        ? 'w-7 h-7'
+        : collection.iconSize === 'md'
+          ? 'w-5 h-5'
+          : fallbackSizeClass;
+    return <FaviconImg url={bmUrl} cachedFavicon={fav} sizeClass={sizeClass} />;
   };
+
+  const otherWorkspaces = (workspaces ?? []).filter((w) => w.id !== collection.workspaceId);
 
   const items = collection.items.filter((i) => !i.isDivider);
 
@@ -410,7 +423,7 @@ export const BookmarkCollectionCard: React.FC<BookmarkCollectionCardProps> = ({
             <button
               type="button"
               onClick={() => setMenuOpen((v) => !v)}
-              title="Collection Options"
+              title="Block Options"
               className="p-1 rounded-md cursor-pointer transition hover:opacity-100 opacity-75"
               style={{ color: 'var(--dy-muted)' }}
             >
@@ -418,7 +431,7 @@ export const BookmarkCollectionCard: React.FC<BookmarkCollectionCardProps> = ({
             </button>
             {menuOpen && (
               <div
-                className="absolute right-0 mt-1 w-52 rounded-xl border p-1.5 z-30 shadow-xl space-y-1 text-xs"
+                className="absolute right-0 mt-1 w-56 rounded-xl border p-1.5 z-30 shadow-2xl space-y-1 text-xs"
                 style={{ background: 'var(--dy-card-solid)', borderColor: 'var(--dy-border)' }}
               >
                 <div className="px-2 py-1 text-[11px] font-medium" style={{ color: 'var(--dy-muted)' }}>
@@ -439,6 +452,30 @@ export const BookmarkCollectionCard: React.FC<BookmarkCollectionCardProps> = ({
                           collection.displayLayout === opt.id ? 'var(--dy-accent)' : 'var(--dy-surface)',
                         color:
                           collection.displayLayout === opt.id ? 'var(--dy-accent-text)' : 'var(--dy-text)',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="px-2 pt-1 text-[11px] font-medium" style={{ color: 'var(--dy-muted)' }}>
+                  Icon Size
+                </div>
+                <div className="grid grid-cols-4 gap-1 px-1 pb-1">
+                  {ICON_SIZE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        onUpdateCollection(collection.id, { iconSize: opt.id });
+                        setMenuOpen(false);
+                      }}
+                      className="px-1.5 py-1 rounded-md text-center font-mono text-[11px] cursor-pointer transition"
+                      style={{
+                        background:
+                          (collection.iconSize || 'sm') === opt.id ? 'var(--dy-accent)' : 'var(--dy-surface)',
+                        color:
+                          (collection.iconSize || 'sm') === opt.id ? 'var(--dy-accent-text)' : 'var(--dy-text)',
                       }}
                     >
                       {opt.label}
@@ -467,6 +504,19 @@ export const BookmarkCollectionCard: React.FC<BookmarkCollectionCardProps> = ({
                   ))}
                 </div>
                 <div className="border-t my-1" style={{ borderColor: 'var(--dy-border)' }} />
+                {onOpenImportTabs && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenImportTabs(collection.id);
+                      setMenuOpen(false);
+                    }}
+                    className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--dy-surface)] cursor-pointer text-left"
+                  >
+                    <Layers className="w-3.5 h-3.5" style={{ color: 'var(--dy-accent)' }} />
+                    <span>Add from Open Tabs</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -474,18 +524,31 @@ export const BookmarkCollectionCard: React.FC<BookmarkCollectionCardProps> = ({
                     setRenamingCol(true);
                     setMenuOpen(false);
                   }}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:opacity-90 cursor-pointer text-left"
+                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--dy-surface)] cursor-pointer text-left"
                 >
                   <Pencil className="w-3.5 h-3.5" />
-                  <span>Rename Collection</span>
+                  <span>Rename Block</span>
                 </button>
+                {onDuplicateCollection && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDuplicateCollection(collection.id);
+                      setMenuOpen(false);
+                    }}
+                    className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--dy-surface)] cursor-pointer text-left"
+                  >
+                    <CopyPlus className="w-3.5 h-3.5" />
+                    <span>Duplicate Block</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
                     handleOpenAll(true);
                     setMenuOpen(false);
                   }}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:opacity-90 cursor-pointer text-left"
+                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--dy-surface)] cursor-pointer text-left"
                 >
                   <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--dy-accent-2)' }} />
                   <span>Open All (Lazy RAM)</span>
@@ -496,7 +559,7 @@ export const BookmarkCollectionCard: React.FC<BookmarkCollectionCardProps> = ({
                     onSortItems(collection.id, 'title-asc');
                     setMenuOpen(false);
                   }}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:opacity-90 cursor-pointer text-left"
+                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--dy-surface)] cursor-pointer text-left"
                 >
                   <ArrowUpDown className="w-3.5 h-3.5" />
                   <span>Sort A → Z</span>
@@ -507,21 +570,47 @@ export const BookmarkCollectionCard: React.FC<BookmarkCollectionCardProps> = ({
                     onSortItems(collection.id, 'dedupe');
                     setMenuOpen(false);
                   }}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:opacity-90 cursor-pointer text-left"
+                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--dy-surface)] cursor-pointer text-left"
                 >
                   <CopyCheck className="w-3.5 h-3.5" />
                   <span>Remove Duplicates</span>
                 </button>
+                {onMoveCollectionToWorkspace && otherWorkspaces.length > 0 && (
+                  <>
+                    <div className="border-t my-1" style={{ borderColor: 'var(--dy-border)' }} />
+                    <div className="px-2 pt-0.5 text-[10px] font-semibold uppercase tracking-wider flex items-center gap-1" style={{ color: 'var(--dy-muted)' }}>
+                      <ArrowRightLeft className="w-2.5 h-2.5" />
+                      <span>Move to Page</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1 px-1.5 pb-1">
+                      {otherWorkspaces.map((ws) => (
+                        <button
+                          key={ws.id}
+                          type="button"
+                          onClick={() => {
+                            onMoveCollectionToWorkspace(collection.id, ws.id);
+                            setMenuOpen(false);
+                          }}
+                          className="text-[11px] px-2 py-0.5 rounded-md border cursor-pointer hover:border-[var(--dy-accent)] transition"
+                          style={{ background: 'var(--dy-surface)', borderColor: 'var(--dy-border)' }}
+                        >
+                          {ws.name}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+                <div className="border-t my-1" style={{ borderColor: 'var(--dy-border)' }} />
                 <button
                   type="button"
                   onClick={() => {
                     onDeleteCollection(collection.id);
                     setMenuOpen(false);
                   }}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer text-left text-rose-400"
+                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--dy-surface)] cursor-pointer text-left text-rose-400"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>Delete Collection</span>
+                  <span>Delete Block</span>
                 </button>
               </div>
             )}
@@ -836,7 +925,14 @@ export const BookmarkCollectionCard: React.FC<BookmarkCollectionCardProps> = ({
                   title={bm.note || bm.url}
                 >
                   {renderFavicon(bm.url, bm.favicon, 'w-4 h-4')}
-                  <span className="text-xs font-medium truncate">{bm.title}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-medium truncate">{bm.title}</div>
+                    {bm.note && (
+                      <div className="text-[10px] truncate" style={{ color: 'var(--dy-muted)' }}>
+                        {bm.note}
+                      </div>
+                    )}
+                  </div>
                 </a>
                 <div className="flex items-center gap-1 shrink-0">
                   <span
@@ -845,6 +941,18 @@ export const BookmarkCollectionCard: React.FC<BookmarkCollectionCardProps> = ({
                   >
                     {getHostname(bm.url)}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(bm.url).catch(() => {});
+                      onNotify(`Copied link for "${bm.title}"`);
+                    }}
+                    title="Copy URL"
+                    className="opacity-0 group-hover:opacity-100 p-0.5 cursor-pointer"
+                    style={{ color: 'var(--dy-muted)' }}
+                  >
+                    <Copy className="w-3 h-3" />
+                  </button>
                   {onUpdateBookmark && (
                     <button
                       type="button"

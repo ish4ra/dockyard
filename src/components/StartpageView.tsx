@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckSquare,
   Clock,
   FolderPlus,
+  Layers,
   Play,
   Plus,
   RotateCcw,
@@ -11,10 +12,12 @@ import {
   StickyNote,
   Timer,
   Trash2,
+  X,
 } from 'lucide-react';
 import { SEARCH_ENGINES, STYLES } from '@/lib/themes';
 import { createId } from '@/lib/db';
 import { BookmarkCollectionCard } from '@/components/BookmarkCollectionCard';
+import { DockyardSelect } from '@/components/ui/DockyardSelect';
 import type {
   BookmarkCollection,
   DockyardSettings,
@@ -26,6 +29,7 @@ import type {
 
 interface StartpageViewProps {
   workspace: Workspace;
+  workspaces: Workspace[];
   collections: BookmarkCollection[];
   widgets: UtilityWidget[];
   latestSession?: SavedSession;
@@ -35,6 +39,9 @@ interface StartpageViewProps {
   onAddCollection: (params: { title: string; color?: string }) => void;
   onUpdateCollection: (colId: string, patch: Partial<BookmarkCollection>) => void;
   onDeleteCollection: (colId: string) => void;
+  onDuplicateCollection: (colId: string) => void;
+  onMoveCollectionToWorkspace: (colId: string, targetWorkspaceId: string) => void;
+  onOpenImportTabs: (colId?: string) => void;
   onAddBookmark: (
     colId: string,
     input: { title: string; url: string; favicon?: string; note?: string; tags?: string[] },
@@ -168,6 +175,7 @@ const NotesCard: React.FC<{
 
 export const StartpageView: React.FC<StartpageViewProps> = ({
   workspace,
+  workspaces,
   collections,
   widgets,
   latestSession,
@@ -177,6 +185,9 @@ export const StartpageView: React.FC<StartpageViewProps> = ({
   onAddCollection,
   onUpdateCollection,
   onDeleteCollection,
+  onDuplicateCollection,
+  onMoveCollectionToWorkspace,
+  onOpenImportTabs,
   onAddBookmark,
   onUpdateBookmark,
   onRemoveBookmark,
@@ -191,6 +202,7 @@ export const StartpageView: React.FC<StartpageViewProps> = ({
   onNotify,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [pageFilter, setPageFilter] = useState('');
   const [nowTime, setNowTime] = useState(() => new Date());
   const [creatingCol, setCreatingCol] = useState(false);
   const [newColTitle, setNewColTitle] = useState('');
@@ -203,6 +215,34 @@ export const StartpageView: React.FC<StartpageViewProps> = ({
 
   const currentEngine =
     SEARCH_ENGINES.find((e) => e.id === settings.searchEngineId) ?? SEARCH_ENGINES[0];
+
+  const searchEngineOptions = useMemo(
+    () =>
+      SEARCH_ENGINES.map((eng) => ({
+        value: eng.id,
+        label: eng.name,
+        badge: eng.shortcut,
+      })),
+    [],
+  );
+
+  const visibleCollections = useMemo(() => {
+    const q = pageFilter.trim().toLowerCase();
+    if (!q) return collections;
+    return collections
+      .map((col) => {
+        if (col.title.toLowerCase().includes(q)) return col;
+        const matchedItems = col.items.filter(
+          (bm) =>
+            bm.title.toLowerCase().includes(q) ||
+            bm.url.toLowerCase().includes(q) ||
+            (bm.note && bm.note.toLowerCase().includes(q)) ||
+            bm.tags.some((t) => t.toLowerCase().includes(q)),
+        );
+        return matchedItems.length > 0 ? { ...col, items: matchedItems, collapsed: false } : null;
+      })
+      .filter((c): c is BookmarkCollection => c !== null);
+  }, [collections, pageFilter]);
 
   const handleWebSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -249,20 +289,15 @@ export const StartpageView: React.FC<StartpageViewProps> = ({
           {settings.showSearchBar && (
             <form
               onSubmit={handleWebSearch}
-              className={`${settings.showClockWidget ? 'lg:col-span-8' : 'lg:col-span-12'} dy-card flex flex-wrap items-center gap-2.5`}
+              className={`${settings.showClockWidget ? 'lg:col-span-8' : 'lg:col-span-12'} dy-card flex flex-wrap items-center gap-2.5 relative z-20`}
             >
-              <select
+              <DockyardSelect
                 value={currentEngine.id}
-                onChange={(e) => onPatchSettings({ searchEngineId: e.target.value })}
-                className="dy-input text-xs font-medium px-2.5 py-1.5 cursor-pointer"
-                style={{ color: 'var(--dy-accent)' }}
-              >
-                {SEARCH_ENGINES.map((eng) => (
-                  <option key={eng.id} value={eng.id}>
-                    {eng.name} ({eng.shortcut})
-                  </option>
-                ))}
-              </select>
+                options={searchEngineOptions}
+                onChange={(val) => onPatchSettings({ searchEngineId: val })}
+                className="w-40 shrink-0"
+                accentLabel
+              />
               <div className="flex-1 flex items-center gap-2 min-w-[180px]">
                 <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--dy-muted)' }} />
                 <input
@@ -320,7 +355,7 @@ export const StartpageView: React.FC<StartpageViewProps> = ({
                 autoFocus
                 value={newColTitle}
                 onChange={(e) => setNewColTitle(e.target.value)}
-                placeholder="Collection title..."
+                placeholder="Block title..."
                 className="dy-input text-xs px-2.5 py-1.5 w-44"
               />
               <button type="submit" className="dy-btn-primary text-xs px-3 py-1.5 cursor-pointer">
@@ -344,6 +379,16 @@ export const StartpageView: React.FC<StartpageViewProps> = ({
               <span>Add Bookmark Block</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => onOpenImportTabs()}
+            className="dy-btn-secondary text-xs px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer"
+            title="Pick specific open tabs and save them into a new or existing block"
+          >
+            <Layers className="w-3.5 h-3.5" style={{ color: 'var(--dy-accent-2)' }} />
+            <span>+ From Open Tabs</span>
+          </button>
 
           <button
             type="button"
@@ -371,37 +416,64 @@ export const StartpageView: React.FC<StartpageViewProps> = ({
           </button>
         </div>
 
-        {/* Column Density Selector */}
-        <div
-          className="flex items-center gap-1 p-0.5 rounded-lg border text-xs"
-          style={{ background: 'var(--dy-surface)', borderColor: 'var(--dy-border)' }}
-        >
-          <span className="px-2 text-[11px]" style={{ color: 'var(--dy-muted)' }}>
-            Columns
-          </span>
-          {([2, 3, 4] as const).map((cols) => (
-            <button
-              key={cols}
-              type="button"
-              onClick={() => onUpdateColumns(workspace.id, cols)}
-              className="px-2 py-0.5 rounded-md font-mono cursor-pointer transition"
-              style={{
-                background: workspace.columns === cols ? 'var(--dy-accent)' : 'transparent',
-                color: workspace.columns === cols ? 'var(--dy-accent-text)' : 'var(--dy-muted)',
-              }}
-            >
-              {cols}
-            </button>
-          ))}
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Instant Page Bookmark Filter */}
+          <div className="relative">
+            <Search
+              className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2"
+              style={{ color: 'var(--dy-muted)' }}
+            />
+            <input
+              type="text"
+              value={pageFilter}
+              onChange={(e) => setPageFilter(e.target.value)}
+              placeholder="Filter page..."
+              className="dy-input text-xs pl-7 pr-6 py-1 w-36 focus:w-48 transition-all"
+            />
+            {pageFilter && (
+              <button
+                type="button"
+                onClick={() => setPageFilter('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 opacity-65 hover:opacity-100 cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+
+          {/* Column Density Selector */}
+          <div
+            className="flex items-center gap-1 p-0.5 rounded-lg border text-xs"
+            style={{ background: 'var(--dy-surface)', borderColor: 'var(--dy-border)' }}
+          >
+            <span className="px-2 text-[11px]" style={{ color: 'var(--dy-muted)' }}>
+              Columns
+            </span>
+            {([2, 3, 4] as const).map((cols) => (
+              <button
+                key={cols}
+                type="button"
+                onClick={() => onUpdateColumns(workspace.id, cols)}
+                className="px-2 py-0.5 rounded-md font-mono cursor-pointer transition"
+                style={{
+                  background: workspace.columns === cols ? 'var(--dy-accent)' : 'transparent',
+                  color: workspace.columns === cols ? 'var(--dy-accent-text)' : 'var(--dy-muted)',
+                }}
+              >
+                {cols}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
       {/* Multi-Column Bookmark Collections Grid */}
       <div className={`grid ${gridColsClass} items-start`} style={{ gap: 'var(--dy-gap)' }}>
-        {collections.map((col) => (
+        {visibleCollections.map((col) => (
           <BookmarkCollectionCard
             key={col.id}
             collection={col}
+            workspaces={workspaces}
             compactMeta={compactMeta}
             defaultLazy={settings.defaultLazyRestore}
             onAddBookmark={onAddBookmark}
@@ -410,6 +482,9 @@ export const StartpageView: React.FC<StartpageViewProps> = ({
             onMoveBookmark={onMoveBookmark}
             onUpdateCollection={onUpdateCollection}
             onDeleteCollection={onDeleteCollection}
+            onDuplicateCollection={onDuplicateCollection}
+            onMoveCollectionToWorkspace={onMoveCollectionToWorkspace}
+            onOpenImportTabs={onOpenImportTabs}
             onReorderCollection={onReorderCollection}
             onSortItems={onSortItems}
             onNotify={onNotify}
