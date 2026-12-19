@@ -189,6 +189,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={() => onSwitchMode('startpage')}
+              title="Board — Multi-column bookmark grid & widgets"
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-md transition cursor-pointer font-medium"
               style={{
                 background: settings.layoutMode === 'startpage' ? 'var(--dy-accent)' : 'transparent',
@@ -196,11 +197,12 @@ export const Header: React.FC<HeaderProps> = ({
               }}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
-              <span>Startpage</span>
+              <span>Board</span>
             </button>
             <button
               type="button"
               onClick={() => onSwitchMode('toby')}
+              title="Dock — 3-pane spaces, collections & live open tabs"
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-md transition cursor-pointer font-medium"
               style={{
                 background: settings.layoutMode === 'toby' ? 'var(--dy-accent)' : 'transparent',
@@ -208,7 +210,7 @@ export const Header: React.FC<HeaderProps> = ({
               }}
             >
               <Columns3 className="w-3.5 h-3.5" />
-              <span>Toby Mode</span>
+              <span>Dock</span>
             </button>
           </div>
 

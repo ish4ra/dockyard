@@ -422,7 +422,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               <div className="space-y-3 pt-2 border-t" style={{ borderColor: 'var(--dy-border)' }}>
-                <div className="font-semibold">Startpage Background & Widgets</div>
+                <div className="font-semibold">Board Background & Widgets</div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div className="sm:col-span-2 space-y-1">
                     <label style={{ color: 'var(--dy-muted)' }}>Custom Wallpaper Image URL (optional)</label>

@@ -318,7 +318,7 @@ export async function ensureSeedData(database: DockyardDB = db): Promise<void> {
       enabled: true,
       tasks: [
         { id: createId('tsk'), text: 'Import existing browser bookmarks or Toby JSON', done: false },
-        { id: createId('tsk'), text: 'Try switching Startpage Mode ↔ Toby Mode', done: false },
+        { id: createId('tsk'), text: 'Try switching Board ↔ Dock mode', done: false },
         { id: createId('tsk'), text: 'Pair another browser using DY1 Sync Key & QR', done: false },
       ],
       updatedAt: now,
