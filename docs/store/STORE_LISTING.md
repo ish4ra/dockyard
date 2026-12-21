@@ -40,14 +40,20 @@ Dockyard unifies a visual Startpage dashboard (Start.me style), a 3-pane live ta
 > Dockyard provides a local-first browser startpage, bookmark collection organizer, and window/tab session manager with optional user-owned encrypted sync.
 
 ### Permission Justifications
-- **`tabs`**: Required to list open tabs in the Toby workspace sidebar, clean duplicate tabs, capture window/tab sessions, and restore saved sessions (including lazy discarded tabs).
+- **`tabs`**: Required to list open tabs in the Dock (Toby) workspace sidebar, import open tabs into bookmark blocks, clean duplicate tabs, capture window/tab sessions, and restore saved sessions (including lazy discarded tabs).
 - **`tabGroups`**: Required to save and restore native Chrome/Edge/Firefox Tab Groups (title, color, collapsed state) alongside sessions.
-- **`storage`**: Required to store extension preferences locally and hold the optional E2EE passphrase in volatile RAM-only `storage.session` until browser exit.
+- **`storage`**: Required to store extension preferences locally, cache optional unpacked release checks, and hold the optional E2EE passphrase in volatile RAM-only `storage.session` until browser exit.
 - **`alarms`**: Required to run user-configured periodic local auto-save session snapshots and optional background sync schedules.
 - **`contextMenus`**: Required to offer quick right-click menu entries to save the active page, link, or window session.
-- **`bookmarks` (optional)**: Never granted at install time; requested dynamically via `permissions.request()` solely when the user explicitly clicks *Import Native Browser Bookmarks* in Settings.
+- **`bookmarks` (optional)**: Never granted at install time; requested dynamically via `permissions.request()` solely when the user explicitly clicks **`+ Browser Bookmarks`** on the Board toolbar or **Import Native Browser Bookmarks** in **Settings → Import / Export**.
 - **`identity` (optional on Chrome/Edge; silent permission on Firefox)**: Used solely when the user clicks *Connect Google Drive (OAuth)* in Sync Settings to initiate `drive.appdata` OAuth.
-- **Optional Host Permissions (`api.github.com`, `gist.githubusercontent.com`, `www.googleapis.com`, user WebDAV origin)**: Never granted at install time; requested dynamically via `permissions.request()` only for the specific sync endpoint the user configures.
+- **`optional_host_permissions` (`https://api.github.com/*`, `https://gist.githubusercontent.com/*`, `https://www.googleapis.com/*`, `https://*/*`, `http://*/*`)**: Never granted at install time; every origin is strictly opt-in and requested dynamically via `permissions.request({ origins: [specificOrigin] })` only when the user configures a sync provider:
+  - `https://api.github.com/*` and `https://gist.githubusercontent.com/*`: requested only if the user enables Private GitHub Gist sync (including truncated >1 MB Gist downloads).
+  - `https://www.googleapis.com/*`: requested only if the user enables Google Drive AppData (`drive.appdata`) sync.
+  - `https://*/*` and `http://*/*`: strictly opt-in and **never** requested as broad wildcard access; declared in `optional_host_permissions` solely so Dockyard can request access to the single custom origin a user manually enters when configuring a self-hosted WebDAV server (e.g., Nextcloud, OwnCloud, Synology NAS, or Koofr).
+- **Network Request Transparency**:
+  - **Domain-Only Favicons (`src/lib/browser-api.ts`)**: When a saved bookmark lacks a cached favicon, Dockyard loads the domain-only icon from `https://icons.duckduckgo.com/ip3/<hostname>.ico` (bare hostname only — no full URLs, no cookies, no user tracking), with a local monogram fallback (`FaviconImg.tsx`) when offline.
+  - **Optional GitHub Release Checks (`src/lib/updater.ts`)**: Store-installed builds (`Chrome Web Store`, `Microsoft Edge Add-ons`, and `Firefox AMO`) rely exclusively on native browser store auto-updates and make **zero** automatic update requests. Only unpacked GitHub installs (12-hour cached) or manual clicks on **Settings → Updates → Check for Updates** query `https://api.github.com/repos/ish4ra/dockyard/releases/latest`.
 - **Firefox Data Collection Declaration**: Declares `browser_specific_settings.gecko.data_collection_permissions: { required: ["none"] }` (zero telemetry or data collection).
 - **Remote Code**: None. All JavaScript, CSS, and Web Crypto logic is bundled locally at build time.
 
