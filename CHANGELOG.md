@@ -4,6 +4,15 @@ All notable changes to **Dockyard** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2] - 2026-12-21
+
+### Added
+- **Crash-Proof `DockyardErrorBoundary` + Emergency Backup Recovery:** Wrapped the `newtab`, `dashboard`, and `popup` entrypoints in `src/components/ui/DockyardErrorBoundary.tsx` with 1-click **Reload Dockyard**, **Download Emergency Backup (.json)** directly from IndexedDB (`exportFullBackupToJson()`), and collapsible technical error details with copy support for bug reports.
+- **IndexedDB Disk-Eviction Protection:** Added `requestPersistentStorage()` in `src/lib/db.ts` and invoked it safely on extension UI startup via `navigator.storage.persist()` (when not already persisted) to protect local bookmarks, workspaces, and saved sessions from automatic browser eviction under low-disk conditions.
+
+### Changed
+- **Store Reviewer Policy & Privacy Alignment (`docs/store/PRIVACY_POLICY.md` & `docs/store/STORE_LISTING.md`):** Explicitly documented domain-only DuckDuckGo favicon lookups (`https://icons.duckduckgo.com/ip3/<hostname>.ico` with offline local monogram fallback), zero automatic update checks on Chrome Web Store / Edge Add-ons / Firefox AMO builds, both `+ Browser Bookmarks` and **Settings → Import / Export** entrypoints for the optional `bookmarks` permission, and airtight per-origin opt-in WebDAV justifications for `https://*/*` and `http://*/*` in `optional_host_permissions`.
+
 ## [0.3.1] - 2026-12-19
 
 ### Added

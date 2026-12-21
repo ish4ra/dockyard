@@ -175,7 +175,43 @@ export async function updateSettings(
   return next;
 }
 
+let persistentStorageRequested = false;
+
+/**
+ * Requests browser persistent storage so IndexedDB bookmarks, workspaces, and
+ * saved sessions are protected from automatic eviction under low-disk pressure.
+ */
+export async function requestPersistentStorage(
+  storageManager?: Partial<Pick<StorageManager, 'persisted' | 'persist'>> | null,
+): Promise<boolean> {
+  const storage =
+    storageManager !== undefined
+      ? storageManager
+      : typeof navigator !== 'undefined'
+        ? navigator.storage
+        : undefined;
+
+  if (!storage) return false;
+
+  try {
+    if (typeof storage.persisted === 'function') {
+      const alreadyPersisted = await storage.persisted();
+      if (alreadyPersisted) return true;
+    }
+    if (typeof storage.persist === 'function') {
+      return Boolean(await storage.persist());
+    }
+  } catch {
+    // Gracefully ignore when browser policies or restricted contexts reject persistence
+  }
+  return false;
+}
+
 export async function ensureSeedData(database: DockyardDB = db): Promise<void> {
+  if (database === db && !persistentStorageRequested && typeof window !== 'undefined') {
+    persistentStorageRequested = true;
+    void requestPersistentStorage();
+  }
   await getSettings(database);
   const workspaceCount = await database.workspaces.count();
   if (workspaceCount > 0) return;

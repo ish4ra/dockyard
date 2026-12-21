@@ -389,7 +389,7 @@ describe('Dockyard Core Engine', () => {
 
     const fullBackup = JSON.parse(await exportFullBackupToJson(testDb));
     expect(fullBackup.appVersion).toBe(APP_VERSION);
-    expect(APP_VERSION).toBe('0.3.1');
+    expect(APP_VERSION).toBe('0.3.2');
   });
 
   it('compares semantic versions accurately and detects non-store install channel safely', async () => {
@@ -477,5 +477,89 @@ describe('Dockyard Core Engine', () => {
     expect(second.bookmarksImported).toBe(0);
     expect(second.bookmarksSkipped).toBe(4);
     expect(second.targetWorkspaceId).toBe(first.targetWorkspaceId);
+  });
+
+  it('requests persistent storage safely when not already persisted and handles errors/missing APIs', async () => {
+    const { requestPersistentStorage } = await import('@/lib/db');
+
+    let persistCalls = 0;
+    const alreadyPersisted = await requestPersistentStorage({
+      persisted: async () => true,
+      persist: async () => {
+        persistCalls++;
+        return true;
+      },
+    });
+    expect(alreadyPersisted).toBe(true);
+    expect(persistCalls).toBe(0);
+
+    const newlyPersisted = await requestPersistentStorage({
+      persisted: async () => false,
+      persist: async () => {
+        persistCalls++;
+        return true;
+      },
+    });
+    expect(newlyPersisted).toBe(true);
+    expect(persistCalls).toBe(1);
+
+    const rejected = await requestPersistentStorage({
+      persisted: async () => false,
+      persist: async () => {
+        throw new Error('denied');
+      },
+    });
+    expect(rejected).toBe(false);
+
+    expect(await requestPersistentStorage(null)).toBe(false);
+  });
+
+  it('captures render errors in DockyardErrorBoundary with emergency backup & diagnostic report UI', async () => {
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const {
+      DockyardErrorBoundary,
+      buildEmergencyBackupFilename,
+      formatBoundaryErrorReport,
+    } = await import('@/components/ui/DockyardErrorBoundary');
+
+    const filename = buildEmergencyBackupFilename(new Date('2026-12-21T11:45:00.000Z'));
+    expect(filename).toBe('dockyard-emergency-backup-2026-12-21-11-45-00.json');
+
+    const sampleError = new Error('Corrupted bookmark state');
+    const derived = DockyardErrorBoundary.getDerivedStateFromError(sampleError);
+    expect(derived.hasError).toBe(true);
+    expect(derived.error).toBe(sampleError);
+
+    const report = formatBoundaryErrorReport(sampleError, '\n    in StartpageView', 'newtab');
+    expect(report).toContain('Dockyard v0.3.2 (newtab)');
+    expect(report).toContain('Corrupted bookmark state');
+    expect(report).toContain('in StartpageView');
+
+    // Healthy render passes children through untouched
+    const healthyHtml = renderToStaticMarkup(
+      React.createElement(DockyardErrorBoundary, {
+        scope: 'newtab',
+        children: React.createElement('div', null, 'Dockyard Healthy'),
+      }),
+    );
+    expect(healthyHtml).toContain('Dockyard Healthy');
+
+    // Error state renders Reload + Emergency Backup + collapsible technical details
+    const instance = new DockyardErrorBoundary({
+      scope: 'popup',
+      compact: true,
+      children: React.createElement('div', null, 'Hidden'),
+    });
+    instance.state = {
+      ...instance.state,
+      ...derived,
+      componentStack: '\n    in PopupApp',
+    };
+    const fallbackHtml = renderToStaticMarkup(instance.render() as React.ReactElement);
+    expect(fallbackHtml).toContain('Reload Dockyard');
+    expect(fallbackHtml).toContain('Download Emergency Backup (.json)');
+    expect(fallbackHtml).toContain('Technical error details');
+    expect(fallbackHtml).toContain('Corrupted bookmark state');
   });
 });
